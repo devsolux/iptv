@@ -19,6 +19,7 @@ routing and D-pad focus. Media bytes never cross JSON IPC; the UI only receives 
 | `scripts/` | `project.mjs` (verify/clean/doctor), `bootstrap.mjs` (dependency upgrades), `android-configure.mjs`, `icons.mjs` (rebuilds every icon) |
 | `tests/` | `unit/` (Node), `e2e/` (Playwright), `sql/` and `tools/` (Python `unittest`) |
 | `docs/` | Architecture, security, compatibility, building, verification record |
+| `.agents/skills/` | Agent skills; `dependency-and-runtime-standards` holds the version and upgrade rules |
 
 ## Fixed identity: do not change
 
@@ -91,13 +92,32 @@ Every build and test target has an npm/cargo equivalent (see `docs/BUILDING.md`)
 - Dependencies are exact versions only (`.npmrc` has `save-exact`); ranges or `latest` fail
   `make verify-release`. Upgrades are a deliberate `make bootstrap` run (it moves **every** dependency
   to latest); review API changes and commit `package-lock.json`, `src-tauri/Cargo.lock` and
-  `uv.lock` with their manifests.
+  `uv.lock` with their manifests. The full rules are in the dependency skill (next section).
 - Suppress a lint rule only with a `biome-ignore` comment that states the reason.
 - `public/flags/*.svg` are vendored third-party assets: keep them byte-identical. Asset rights are
   recorded in `public/ASSET_PROVENANCE.txt`; the MIT license covers the source code.
 - Icons are outputs of `make icons`: change `src-tauri/icons/source`, never the sized files.
   `tauri android init` writes the Tauri logo as the launcher on every host, so
   `android-configure.mjs` installs `src-tauri/icons/android` over it and `--check` fails without it.
+
+## Dependency and runtime standards
+
+Read [`.agents/skills/dependency-and-runtime-standards/SKILL.md`](.agents/skills/dependency-and-runtime-standards/SKILL.md)
+before touching a manifest, lockfile, toolchain or runtime version file. In short:
+
+- Baselines: Rust 1.100.1+ with edition 2024 (`rust-version` and `edition` in
+  `[workspace.package]`, the exact toolchain in `rust-toolchain.toml`), Node.js `>=24.0.0` with
+  `.node-version` on the latest LTS, Python `>=3.12` (`pyproject.toml`, `.python-version`). No
+  shims or polyfills for older runtimes; the Chromium 84 WebView target is a device floor.
+- Exact pins everywhere (`"X.Y.Z"` in npm, `"=X.Y.Z"` in `[workspace.dependencies]`, `==` for the
+  Python dev tools); this overrides generic caret or range conventions. The project version stays
+  `1.1.0`.
+- Upgrades resolve versions from the live registries (`make bootstrap`, PyPI, nodejs.org), read
+  the release notes of every breaking bump and migrate without deprecated calls, prefer Node's
+  built-in APIs over helper packages, keep `[workspace.lints.cargo] unused_dependencies` clean
+  and never hard-code Cargo's internal `target/` layout.
+- Verify from a fresh install with `make ci`, `make security` and `make audit`, and record the
+  results in `docs/VERIFICATION.md`.
 
 ## Invariants that are easy to break
 
