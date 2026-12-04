@@ -41,7 +41,7 @@ cosign verify-blob --bundle IPTV-1.1.0-macos-universal.dmg.sigstore.json \
 
 ## First build
 
-Install the native prerequisites for your operating system and a stable Node/Rust toolchain, then:
+Install the native prerequisites for your operating system, Node 24 or newer and Rust 1.100.1 or newer (`rust-toolchain.toml` pins it), then:
 
 ```sh
 make doctor

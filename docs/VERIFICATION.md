@@ -289,6 +289,39 @@ Environment: macOS on Apple M4, Node 24.23.0, npm 11.21.3, Python 3.11.18, gitle
 
 Not executed: the pre-push `test-suites` hook itself (its `make` targets ran above; with port 1420 taken it would test the other server); `make hooks`, so no hook is installed in this clone; `make act`, because the Docker daemon was not running (act also cannot read this repository's `extensions.worktreeConfig`, so the release `prepare` job would see no commit); `make build-android-debug`; a run of `releases.yml`.
 
+## Dependency and runtime upgrade (December 4, 2026)
+
+The working tree was emptied first: `node_modules/`, `dist/`, `src-tauri/target/`, `src-tauri/gen/`, the generated permission files and both lockfiles were removed. `make bootstrap` then resolved every pin from the live registries and regenerated `package-lock.json` and `src-tauri/Cargo.lock` (486 packages for Rust 1.100.1). Pins stay exact and the version stays `1.1.0`. Environment: macOS on Apple M4, Rust and Cargo 1.100.1 (Homebrew's `cargo` now matches the pin), Node 24.23.0 (`.node-version` 26.14.0 is not installed locally), npm 11.21.3.
+
+| Area | Moved |
+| --- | --- |
+| npm runtime | `@ionic/react` 9.0.11 → 9.0.15, `@tanstack/react-virtual` 3.14.26 → 3.14.32, `@tauri-apps/api` 2.12.4 → 2.13.0, `react-router` 8.5.1 → 8.5.3 |
+| npm tooling | `@biomejs/biome` 2.6.7 → 2.6.10, `@playwright/test` 1.65.0 → 1.65.2, `@tauri-apps/cli` 2.12.4 → 2.13.0, `@types/node` 26.6.6 → 26.6.11, `@types/react` 19.3.0 → 19.3.3, `@vitejs/plugin-react` 6.3.0 → 6.3.1, `vite` 8.3.8 → 8.4.1 |
+| Crates | `tauri` 2.12.5 → 2.13.0, `tauri-build` 2.7.4 → 2.8.0, `tauri-plugin` 2.7.2 → 2.8.0, `rusqlite` 0.42.0 → 0.43.0, `url` 2.5.8 → 2.5.9, `uuid` 1.29.2 → 1.29.3, `zeroize` 1.9.1 → 1.9.2; in the lockfile `cookie` 0.18.2 → 0.18.3 |
+| Toolchains and floors | Rust 1.100.0 → 1.100.1, now also `rust-version = "1.100.1"` with `edition` in `[workspace.package]`; `.node-version` 26.13.1 → 26.14.0 (the current LTS); `engines.node` `>=22.12.0` → `>=24.0.0`, `engines.npm` `>=10.9.0` → `>=11.0.0` |
+| Already current | Media3 and the other npm packages and crates |
+
+Release notes and resulting changes:
+
+- rusqlite 0.43: preparing empty or comment-only SQL now fails with the new `Error::Empty`; three use-after-free fixes. The code prepares only non-empty literals and runs migrations through `execute_batch`, which skips an empty tail; it compiles unchanged.
+- Tauri 2.13 (crate, CLI and API; `tauri-build` and `tauri-plugin` 2.8): on Linux it moves to gtk 0.19, webkit2gtk 3, wry 0.58 and tao 0.38 and no longer uses libxdo, so `releases.yml` stops installing `libxdo-dev` (no xdo crate remains in the lockfile). The CLI adds `pacman` to `"targets": "all"`; release builds pass explicit `--bundles`. The page URL on macOS and Linux becomes `tauri://localhost/`; the relay's CORS check compares the `Origin` header, which has no path. On Android, Tauri's own back callback is now enabled only while the WebView can go back; the player plugin registers its own always-enabled callback that forwards Back to the UI (`iptv-native-back`), which needs a device check. The new `asset://` media plugin applies only with the asset protocol enabled, and it is not.
+- The other moves are patch releases or non-breaking minors (Vite 8.4); the suites below cover them.
+- Code: `split_unquoted` uses `bool::toggle`. The `strip_prefix(..).unwrap_or_default()` in `m3u.rs` stays, because `str::trim_prefix` would return the line unchanged when the prefix is missing. There is no `Infallible` to replace with `!`. `[workspace.lints.cargo]` enables `unused_dependencies` for every member and reports nothing. `npm test` runs plain `node --test`, without the `--experimental-strip-types` flag Node 24 no longer needs. No script or test reads Cargo's internal `target/` layout; `releases.yml` reads only Tauri's `release/bundle` output.
+
+| Check | Result |
+| --- | --- |
+| `make install` (fresh) | Passed: `npm ci` installed 111 packages; `cargo fetch --locked` |
+| `make check` (cold `target/`) | Passed: source policy, typecheck, Biome, 21 unit tests, rustfmt, Clippy `-D warnings`, 31 Rust tests (4 live checks ignored); no Cargo lint or deprecation warning |
+| `make test-sql test-tools` | 12 SQLite and 8 build-tool tests passed |
+| `make build-web` | Passed |
+| Playwright, 7 specifications | Passed on port 1431; another project's server still held port 1420 |
+| `make build-native` | Passed: macOS arm64 release binary |
+| `make security` | Passed: no leak in 25 commits, no HIGH or CRITICAL trivy finding, actionlint and zizmor clean |
+| `make audit` | Passed: `cargo audit` reports 0 vulnerabilities in 486 crates and one warning (`chrono` unmaintained, RUSTSEC-2026-0543); the GTK-stack warnings and the yanked `pin-project-lite` left with Tauri 2.13. `npm audit` reports 0 vulnerabilities; the `minimatch` advisory no longer appears |
+| `make verify-release` | Passed |
+
+Not executed: `make build-android-debug` (Tauri 2.13 changes the Android host and back handling, so it is due before the next release), Android Back on a device, the Linux and Windows builds on the new gtk/webkit2gtk stack (the release workflow runs them), `make act`, any playback.
+
 ## Defects found by this verification
 
 Running the real toolchain for the first time exposed defects that are now fixed and covered:
@@ -309,8 +342,8 @@ Installation-signed Android packages (no signing secrets are configured, so the 
 
 - Resolved on October 13, 2026: `public/flags` is excluded in `biome.json` and the configuration was migrated to `rules.preset`, so `npm run lint` and `make check` pass; the `web` job of the verification workflow, which had failed on exactly this step since the first push, is green again. `verify.yml` now pins runner images (Ubuntu 24.04, macOS 15, Windows 2025, ahead of the announced `ubuntu-latest` move to Ubuntu 26), caches Cargo builds and keeps Playwright traces of failed specifications. `releases.yml` builds from the committed lockfiles instead of re-resolving dependencies with `make bootstrap` in CI, no longer depends on the uncommitted `docs/dependencies-resolved.json`, uses Temurin JDK 21 for the Android host and signs eleven platform packages.
 - Release run 38437449018 (`v1.0.0`) failed on the macOS `lipo` check and the Android `platforms;android-37` install; fixed on October 13, 2026 (see "Release workflow repair"). Resolved: release run 38444833311 for `v1.0.0` completed green the same day (see "Workflow update").
-- `npm audit` reports the `minimatch` advisory GHSA-g3hv-75wg-m249 through Ionic's Stencil output target (see "Dependency upgrade"); it clears when `ts-morph` accepts a fixed `minimatch` and Ionic picks it up.
-- `make audit` fails on RUSTSEC-2026-0594 (`cookie` 0.18.2) and RUSTSEC-2026-0592 (`url` 2.5.8); both have patch releases (see "Local CI").
+- Resolved on December 4, 2026: `npm audit` no longer reports the `minimatch` advisory GHSA-g3hv-75wg-m249, and `make audit` passes since `cookie` 0.18.3 and `url` 2.5.9 fixed RUSTSEC-2026-0594 and RUSTSEC-2026-0592 (see "Dependency and runtime upgrade").
+- Tauri 2.13 changed Android back handling; check Back on a device and run `make build-android-debug` before the next release.
 - Outside CI, `make test-e2e` and the pre-push hook reuse any server already listening on port 1420, even another project's.
 
 ## Release acceptance checklist

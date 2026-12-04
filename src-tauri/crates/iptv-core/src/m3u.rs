@@ -168,7 +168,7 @@ pub fn split_unquoted(value: &str, needle: char) -> Option<usize> {
     let mut quoted = false;
     for (i, c) in value.char_indices() {
         if c == '"' {
-            quoted = !quoted;
+            quoted.toggle();
         } else if c == needle && !quoted {
             return Some(i);
         }

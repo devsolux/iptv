@@ -4,7 +4,7 @@ Snapshot reviewed on **October 13, 2026**. Product: **IPTV**, identifier **com.d
 
 ## Prerequisites
 
-Use Node 22.12 or newer; `.node-version` selects 26.13.1. npm 10.9 or newer is accepted. `rust-toolchain.toml` selects Rust 1.100.0 with Rustfmt and Clippy. Install platform prerequisites from the [Tauri documentation](https://v2.tauri.app/start/prerequisites/). No project task performs global package installation.
+Use Node 24 or newer; `.node-version` selects 26.14.0, the current LTS. npm 11 or newer is accepted. `rust-toolchain.toml` selects Rust 1.100.1 with Rustfmt and Clippy, and the Cargo workspace declares `rust-version = "1.100.1"`. Install platform prerequisites from the [Tauri documentation](https://v2.tauri.app/start/prerequisites/). No project task performs global package installation.
 
 macOS needs Xcode command-line tools; the configured application minimum is macOS 13.3. Universal builds need the `aarch64-apple-darwin` and `x86_64-apple-darwin` Rust targets. Windows requires the MSVC build tools and WebView2. Linux needs the GTK/WebKitGTK development packages and the appropriate GStreamer codecs for actual media playback. System codec availability must be tested separately from compilation.
 
