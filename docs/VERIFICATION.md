@@ -267,6 +267,28 @@ Not executed: a workflow run with the new pins; the verify workflow starts with 
 | `npm run tauri -- android build --ci --debug --target aarch64 --apk -- --locked` | Passed; wrote `tauri.settings.gradle` and `app/tauri.build.gradle.kts` |
 | The same Gradle compile afterwards | Passed |
 
+## Local CI (December 4, 2026)
+
+GitHub Actions now only packages releases. `verify.yml`, which ran on every push and pull request, is removed: its checks moved to `make ci` and `make build-android-debug`, and the security scans to `make security` and `make audit`. `.pre-commit-config.yaml` adds the git gates (before a commit: gitleaks, Biome, rustfmt, the source policy, actionlint and zizmor; before a push: `make check test-sql test-tools test-e2e` and `make trivy`), and `make schedule-audit` can install a weekly launchd audit. `releases.yml` keeps its `workflow_dispatch` and `release: published` triggers; it only gains a `shellcheck disable=SC2016` directive for the literal Markdown backticks in its step summary, which actionlint reported. There was no Dependabot configuration.
+
+Environment: macOS on Apple M4, Node 24.23.0, npm 11.21.3, Python 3.11.18, gitleaks 8.30.1, trivy 0.76.2, actionlint 1.7.12, zizmor 1.33.1, pre-commit 4.7.0, cargo-audit 0.22.1, act 0.2.99. Homebrew's `cargo` 1.100.1 came first on `PATH`, so the Rust steps ran on it rather than the `rust-toolchain.toml` pin 1.100.0.
+
+| Check | Result |
+| --- | --- |
+| `make install` | Passed (`npm ci`, `cargo fetch --locked`) |
+| `make check` | Passed: source policy, typecheck, Biome, 21 unit tests, rustfmt, Clippy `-D warnings`, 31 Rust tests (4 live checks ignored) |
+| `make test-sql test-tools` | 12 SQLite and 8 build-tool tests passed |
+| `make build-web` | Passed |
+| Playwright, 7 specifications | Passed through a temporary configuration on port 1431: another project's Vite server held port 1420, and the project configuration reuses an existing server outside CI |
+| `make build-native` | Passed: macOS arm64 release binary |
+| `make security` | Passed: gitleaks found no leak in 23 commits; trivy found no HIGH or CRITICAL vulnerability in either lockfile and no secret; actionlint and zizmor reported nothing. zizmor also passed with its online audits (`GH_TOKEN` set) |
+| `pre-commit validate-config`; `pre-commit run --all-files` | Passed: all six pre-commit hooks |
+| `pre-commit run trivy --hook-stage pre-push --all-files` | Passed |
+| `make schedule-audit` template | The generated plist passed `plutil -lint`; `make -n schedule-audit` checked. The agent was not installed |
+| `make audit` | Failed on two RustSec advisories published after the last upgrade: `cookie` 0.18.2 (RUSTSEC-2026-0594, fixed in 0.18.3) and `url` 2.5.8 (RUSTSEC-2026-0592, fixed in 2.5.9). Warnings: `chrono` unmaintained (RUSTSEC-2026-0543), `pin-project-lite` 0.2.17 yanked, and the two GTK-stack warnings. `npm audit --audit-level=high`, run alone because `make` stops at the first failure, passed with 2 moderate `minimatch` entries |
+
+Not executed: the pre-push `test-suites` hook itself (its `make` targets ran above; with port 1420 taken it would test the other server); `make hooks`, so no hook is installed in this clone; `make act`, because the Docker daemon was not running (act also cannot read this repository's `extensions.worktreeConfig`, so the release `prepare` job would see no commit); `make build-android-debug`; a run of `releases.yml`.
+
 ## Defects found by this verification
 
 Running the real toolchain for the first time exposed defects that are now fixed and covered:
@@ -288,6 +310,8 @@ Installation-signed Android packages (no signing secrets are configured, so the 
 - Resolved on October 13, 2026: `public/flags` is excluded in `biome.json` and the configuration was migrated to `rules.preset`, so `npm run lint` and `make check` pass; the `web` job of the verification workflow, which had failed on exactly this step since the first push, is green again. `verify.yml` now pins runner images (Ubuntu 24.04, macOS 15, Windows 2025, ahead of the announced `ubuntu-latest` move to Ubuntu 26), caches Cargo builds and keeps Playwright traces of failed specifications. `releases.yml` builds from the committed lockfiles instead of re-resolving dependencies with `make bootstrap` in CI, no longer depends on the uncommitted `docs/dependencies-resolved.json`, uses Temurin JDK 21 for the Android host and signs eleven platform packages.
 - Release run 38437449018 (`v1.0.0`) failed on the macOS `lipo` check and the Android `platforms;android-37` install; fixed on October 13, 2026 (see "Release workflow repair"). Resolved: release run 38444833311 for `v1.0.0` completed green the same day (see "Workflow update").
 - `npm audit` reports the `minimatch` advisory GHSA-g3hv-75wg-m249 through Ionic's Stencil output target (see "Dependency upgrade"); it clears when `ts-morph` accepts a fixed `minimatch` and Ionic picks it up.
+- `make audit` fails on RUSTSEC-2026-0594 (`cookie` 0.18.2) and RUSTSEC-2026-0592 (`url` 2.5.8); both have patch releases (see "Local CI").
+- Outside CI, `make test-e2e` and the pre-push hook reuse any server already listening on port 1420, even another project's.
 
 ## Release acceptance checklist
 

@@ -65,11 +65,32 @@ Windows users without GNU Make can use `npm run dev`, `npm run bootstrap`, `npm 
 
 `clean`, `clean-web`, `clean-rust` and `clean-android` use a fixed output allowlist and refuse symlink ancestors. They do not delete lockfiles, source, `node_modules` as a whole, generated native source or the app data directory. Dependency repair/removal is intentionally not hidden inside `clean`.
 
+## Local CI and security gates
+
+GitHub Actions only packages releases. No workflow runs on push, pull request or a schedule, and there is no Dependabot; every check runs on the developer's machine before a push. The tools come from Homebrew and Cargo:
+
+```sh
+brew install gitleaks trivy actionlint zizmor pre-commit act
+cargo install cargo-audit --locked
+make hooks        # once per clone: installs the pre-commit and pre-push gates
+```
+
+| Command | Runs |
+| --- | --- |
+| `make ci` | `make install` (lockfile check, `npm ci`, `cargo fetch --locked`), `make check`, `make test-sql test-tools`, `make build-web`, `make test-e2e`, then an unbundled Tauri build for the current host (`make build-native`) |
+| `make build-android-debug` | Debug aarch64 APK that compiles the Rust core, the Tauri host and the Media3 player plugin; needs JDK 21, `ANDROID_HOME`, `NDK_HOME`, the `aarch64-linux-android` target and `make android-init` |
+| `make security` | `gitleaks git` over the whole history, `trivy fs` over the lockfiles and working tree (fails on HIGH or CRITICAL), `actionlint` and `zizmor` over `.github/workflows/` |
+| `make audit` | `cargo audit` against `src-tauri/Cargo.lock` and `npm audit --audit-level=high`; both query advisory databases over the network |
+| `make act` | Runs one `releases.yml` job (`ACT_JOB`, default `verify`) in Docker as `linux/amd64`; extra flags go in `ACT_ARGS`, for example a `GITHUB_TOKEN` secret for the Cosign lookup |
+| `make schedule-audit` | Installs a launchd agent that runs `make -k audit security` every Monday at 09:00 and logs to `~/Library/Logs/iptv-audit.log`; `make unschedule-audit` removes it |
+
+The git gates in `.pre-commit-config.yaml` call the installed tools directly; pre-commit downloads nothing. Before each commit they run gitleaks on the staged change, Biome on staged sources, rustfmt when Rust files change, the source policy, and actionlint and zizmor when a workflow changes. Before each push they run `make check test-sql test-tools test-e2e` and `make trivy`. zizmor adds its online audits (impostor commits, known-vulnerable actions) when `GH_TOKEN` is set. The project builds no container image, so there is no `trivy image` step. A Mac covers only the macOS part of the former Ubuntu, macOS and Windows native matrix. `releases.yml` still verifies on Ubuntu and builds on all three before packaging, and `make act` reproduces its Ubuntu `verify` job locally when Docker is running.
+
 ## Release ownership
 
-`verify.yml` runs on every push and pull request, and on demand: source policy, SQL and tooling suites, the frontend checks with browser tests, native fmt/clippy/test plus an unbundled Tauri build on pinned Ubuntu 24.04, macOS 15 and Windows 2025 runners, and a debug aarch64 Android build that compiles the Media3 player plugin (its SDK steps mirror the release workflow's Android job; change them together). Only `verify.yml` restores the npm download cache. `releases.yml` runs on `workflow_dispatch` or a published release: it validates identity and pins, re-runs the checks, builds desktop and Android packages from the committed lockfiles, signs them with keyless Sigstore and attaches them to the release.
+`releases.yml` is the only workflow. It runs on `workflow_dispatch` or a published release, never on push, pull request or a schedule: it validates identity and pins, re-runs the checks, builds desktop and Android packages from the committed lockfiles, signs them with keyless Sigstore and attaches them to the release. It keeps `contents: read` at the top level, grants `id-token: write` only to the signing job and `contents: write` only to the publishing job, pins every action to a full commit SHA and serializes runs in one concurrency group. `make security` must pass after any change to it.
 
-Android packages are installation-signed only when all four repository secrets are set: `ANDROID_KEYSTORE_BASE64` (the keystore, base64-encoded), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`; a partial set fails the build, and without them the packages are named `unsigned` and cannot be installed. macOS packages are ad-hoc signed and not notarized, so users must clear the quarantine attributes with `xattr -cr /Applications/IPTV.app` before the first launch (see the README); Developer ID signing and notarization need an Apple Developer account and are not configured. Neither workflow resolves or upgrades dependencies; CI does not publish by itself. Dependency-dependent jobs install the committed lockfiles with `npm ci` and Cargo `--locked`; a missing or stale lock fails them instead of resolving a different graph. Signing certificates, Android keystores, passwords and store uploads are owner-controlled release inputs outside the repository. Do not place them in `VITE_*` variables or frontend code.
+Android packages are installation-signed only when all four repository secrets are set: `ANDROID_KEYSTORE_BASE64` (the keystore, base64-encoded), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`; a partial set fails the build, and without them the packages are named `unsigned` and cannot be installed. macOS packages are ad-hoc signed and not notarized, so users must clear the quarantine attributes with `xattr -cr /Applications/IPTV.app` before the first launch (see the README); Developer ID signing and notarization need an Apple Developer account and are not configured. The workflow never resolves or upgrades dependencies and does not publish by itself. Dependency-dependent jobs install the committed lockfiles with `npm ci` and Cargo `--locked`; a missing or stale lock fails them instead of resolving a different graph. Signing certificates, Android keystores, passwords and store uploads are owner-controlled release inputs outside the repository. Do not place them in `VITE_*` variables or frontend code.
 
 No OS release, code-signing, package audit, store acceptance or device-performance claim is implied by the presence of a build target. Follow [VERIFICATION.md](VERIFICATION.md).
 

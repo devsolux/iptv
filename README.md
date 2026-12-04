@@ -69,7 +69,7 @@ The application opens straight into the library. On the Sources page choose **Ow
 | `scripts/`, `Makefile` | Explicit dependency/bootstrap, platform configuration and safe build/cleanup tasks |
 | `tests/` | Frontend unit tests, SQL invariants, Rust integration tests (including ignored live network checks) and browser specifications |
 | `docs/` | Architecture, security, building, compatibility, migration and verification status |
-| `.github/workflows/` | `verify.yml` on every push and pull request, including a debug Android build; `releases.yml` for signed packages on dispatch or a published release |
+| `.github/workflows/` | `releases.yml` only: signed packages on dispatch or a published release. CI runs locally (`Makefile`, `.pre-commit-config.yaml`) |
 
 ## Common commands
 
@@ -83,6 +83,10 @@ make test                   # Dependency-free frontend unit tests
 make test-sql               # SQLite invariant tests, Python 3 required
 make test-tools             # Build-tool safety tests, Python 3 required
 make test-e2e               # Requires installed Playwright browser
+make ci                     # Full local CI, run before pushing
+make security               # gitleaks, trivy, actionlint and zizmor
+make audit                  # RustSec and npm advisories (network)
+make hooks                  # Install the pre-commit and pre-push gates
 make clean                  # Known generated outputs only
 ```
 
@@ -96,7 +100,7 @@ No command deploys, publishes, creates signing keys or erases application user d
 
 ## Continuous integration
 
-`verify.yml` runs on every push and pull request (and on demand): source policy, SQL and tooling suites; typecheck, Biome, unit tests, the web build and browser specifications; fmt, clippy, tests plus an unbundled Tauri build on pinned Ubuntu 24.04, macOS 15 and Windows 2025 runners; and a debug Android build (aarch64) that compiles the Media3 player plugin. `releases.yml` runs on `workflow_dispatch` or a published release: it validates identity and pins, re-runs the checks, builds Linux, Windows, macOS universal and Android packages from the committed lockfiles, signs them with keyless Sigstore and attaches them to the release. Actions are pinned to the commit of their latest release; nothing in CI resolves or upgrades dependencies.
+CI runs on the developer's machine, not on GitHub-hosted runners: no workflow runs on push, pull request or a schedule. `make ci` runs the source policy, typecheck, Biome, unit tests, rustfmt, Clippy and Rust tests, the SQL and tooling suites, the web build, the browser specifications and an unbundled Tauri build; `make build-android-debug` compiles the Media3 player plugin in a debug aarch64 APK. `make security` scans the git history with gitleaks, the lockfiles and working tree with trivy and the release workflow with actionlint and zizmor; `make audit` checks RustSec and npm advisories. `make hooks` installs the git gates from `.pre-commit-config.yaml`: gitleaks, Biome, rustfmt and the source policy before each commit, the test suites and trivy before each push. `make schedule-audit` runs `make audit security` weekly through launchd. See [Building](docs/BUILDING.md#local-ci-and-security-gates). The only workflow, `releases.yml`, runs on `workflow_dispatch` or a published release: it validates identity and pins, re-runs the checks, builds Linux, Windows, macOS universal and Android packages from the committed lockfiles, signs them with keyless Sigstore and attaches them to the release. Actions are pinned to the commit of their latest release; nothing in CI resolves or upgrades dependencies.
 
 ## Important compatibility boundary
 

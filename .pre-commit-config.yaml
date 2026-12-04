@@ -1,0 +1,58 @@
+# Local git gates that replace the hosted push and pull-request workflow (docs/BUILDING.md).
+# Every hook runs a tool already installed on this machine; pre-commit downloads nothing.
+# Install both stages once with `make hooks`.
+minimum_pre_commit_version: '3.2.0'
+default_install_hook_types: [pre-commit, pre-push]
+default_stages: [pre-commit]
+repos:
+  - repo: local
+    hooks:
+      # pre-commit: fast checks on what is being committed.
+      - id: gitleaks
+        name: gitleaks (staged changes)
+        entry: gitleaks git --pre-commit --staged --redact --no-banner -v
+        language: system
+        pass_filenames: false
+      - id: biome
+        name: biome check
+        # The local binary from npm ci; `npx biome` would resolve an unrelated `biome` package.
+        entry: node_modules/.bin/biome check --no-errors-on-unmatched --files-ignore-unknown=true
+        language: system
+        types_or: [javascript, jsx, ts, tsx, json, css]
+      - id: rustfmt
+        name: cargo fmt --check
+        entry: cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
+        language: system
+        files: \.rs$
+        pass_filenames: false
+      - id: source-policy
+        name: source policy (project.mjs verify)
+        entry: node scripts/project.mjs verify
+        language: system
+        pass_filenames: false
+        always_run: true
+      - id: actionlint
+        name: actionlint
+        entry: actionlint
+        language: system
+        files: ^\.github/workflows/.*\.ya?ml$
+      - id: zizmor
+        name: zizmor
+        entry: zizmor
+        language: system
+        files: ^\.github/workflows/.*\.ya?ml$
+      # pre-push: what a push used to start on GitHub-hosted runners.
+      - id: test-suites
+        name: make check test-sql test-tools test-e2e
+        entry: make check test-sql test-tools test-e2e
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [pre-push]
+      - id: trivy
+        name: trivy fs (HIGH, CRITICAL)
+        entry: make trivy
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [pre-push]

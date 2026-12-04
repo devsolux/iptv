@@ -46,6 +46,19 @@ routing and D-pad focus. Media bytes never cross JSON IPC; the UI only receives 
 - Stage files by name. `make github-push` stages everything with `git add -A` and a timestamp
   message; it is for the owner, not for agents.
 
+## CI runs locally; GitHub Actions only releases
+
+- `.github/workflows/` holds `releases.yml` alone, triggered by `workflow_dispatch` and
+  `release: published`. Never add `push`, `pull_request`, `pull_request_target` or `schedule`
+  triggers, a CI-only workflow or Dependabot. A new check goes into the `Makefile` and, when it
+  belongs on every commit or push, into `.pre-commit-config.yaml`.
+- Keep the release workflow hardened: top-level `permissions: contents: read`, write permissions
+  only on the job that needs them, every action pinned to a full commit SHA, one concurrency
+  group. Run `make security` (actionlint and zizmor among them) after editing it.
+- `make hooks` installs the pre-commit and pre-push gates once per clone; never bypass them with
+  `--no-verify`. Pushing is the only gate before `origin`, so run `make ci` before a push that
+  touches code.
+
 ## Commands
 
 ```sh
@@ -59,9 +72,13 @@ make fmt          # Biome --write + cargo fmt
 make verify-release        # exact pins + lockfile gate (metadata only, not a certification)
 make android-init build-android   # generated Android host and APK (needs the Android SDK, JDK 21)
 make icons        # rebuild every icon from src-tauri/icons/source (needs ImageMagick 7)
+make ci           # full local CI: check, SQL/tool suites, web build, e2e, unbundled native build
+make security     # gitleaks over history, trivy (HIGH/CRITICAL), actionlint + zizmor on workflows
+make audit        # cargo audit + npm audit against current advisories (network)
+make hooks        # install the pre-commit and pre-push gates (pre-commit)
 ```
 
-Every `make` target has an npm/cargo equivalent (see `docs/BUILDING.md`). Before committing run
+Every build and test target has an npm/cargo equivalent (see `docs/BUILDING.md`). Before committing run
 `make check` and `make test-sql test-tools`; add `make test-e2e` when UI behavior changes.
 
 ## Conventions
@@ -168,10 +185,10 @@ Every `make` target has an npm/cargo equivalent (see `docs/BUILDING.md`). Before
   live_relay` (run from `src-tauri/`; macOS has no `timeout` command, so do not wrap it).
 - E2E specs run against the `dev:web` preview, not the native app.
 - The Android plugin (`src-tauri/plugins/player/android`) is not covered by `make check`; change it
-  conservatively. The `android` job of `verify.yml` builds a debug aarch64 APK on every push. The
-  same build runs locally with JDK 21 in `JAVA_HOME`, `ANDROID_HOME`, `NDK_HOME` and the
-  `aarch64-linux-android` Rust target: `make android-init`, then
-  `npm run tauri -- android build --ci --debug --target aarch64 --apk -- --locked`. `init` does not
+  conservatively. No hosted job builds it before a release, so build a debug aarch64 APK locally
+  with JDK 21 in `JAVA_HOME`, `ANDROID_HOME`, `NDK_HOME` and the `aarch64-linux-android` Rust
+  target: `make android-init`, then `make build-android-debug` (which runs
+  `npm run tauri -- android build --ci --debug --target aarch64 --apk -- --locked`). `init` does not
   write `gen/android/tauri.settings.gradle`; the app's build script writes it during that Android
   build, so only afterwards does the plugin compile alone: `cd src-tauri/gen/android && ./gradlew
   --offline :tauri-plugin-iptv-player:compileReleaseKotlin`. Device playback still needs

@@ -6,6 +6,8 @@
 #   package-lock.json and src-tauri/Cargo.lock. Nothing is resolved or upgraded in CI; a
 #   missing or stale lock fails `node scripts/project.mjs release` instead of producing a
 #   different build. Dependency upgrades are a deliberate `make bootstrap` commit.
+# - This is the only workflow, and it never runs on push, pull_request or schedule. CI, tests
+#   and security scans run locally: make ci, make security and .pre-commit-config.yaml.
 # - Actions are pinned to the commit of their latest stable release (checked 2026-10-16).
 # - Runner images are pinned (ubuntu-24.04, macos-15, windows-2025) so system packages stay known.
 # - Tauri remains on major 2 and generates the Android host; AGP, Kotlin and Gradle versions

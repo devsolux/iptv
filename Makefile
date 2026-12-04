@@ -80,6 +80,85 @@ clean-android:
 	$(NODE) scripts/project.mjs clean-android
 
 # -----------------------------------------------------------------------------
+# Local CI and security gates. GitHub Actions only packages releases (releases.yml);
+# nothing runs there on push, pull request or schedule. See docs/BUILDING.md.
+# -----------------------------------------------------------------------------
+
+GITLEAKS ?= gitleaks
+TRIVY ?= trivy
+ACTIONLINT ?= actionlint
+ZIZMOR ?= zizmor
+PRE_COMMIT ?= pre-commit
+ACT ?= act
+ACT_IMAGE ?= catthehacker/ubuntu:act-24.04
+ACT_EVENT ?= workflow_dispatch
+ACT_JOB ?= verify
+ACT_ARGS ?=
+TRIVY_SKIP := --skip-dirs node_modules --skip-dirs dist --skip-dirs src-tauri/target --skip-dirs src-tauri/gen
+AUDIT_LABEL := com.devsolux.iptv.audit
+AUDIT_PLIST := $(HOME)/Library/LaunchAgents/$(AUDIT_LABEL).plist
+AUDIT_LOG ?= $(HOME)/Library/Logs/iptv-audit.log
+
+.PHONY: ci build-native build-android-debug security secrets trivy lint-workflows audit hooks act \
+	schedule-audit unschedule-audit
+
+# What the hosted push/pull-request workflow used to run, on this machine and in this order,
+# starting like it from a clean install of the committed lockfiles.
+ci:
+	$(MAKE) install
+	$(MAKE) check
+	$(MAKE) test-sql test-tools
+	$(MAKE) build-web
+	$(MAKE) test-e2e
+	$(MAKE) build-native
+# Unbundled release build for the current host; Tauri runs the frontend build first.
+build-native:
+	$(NPM) run tauri -- build --no-bundle -- --locked
+# Debug aarch64 APK: compiles the Rust core, the Tauri host and the Media3 player plugin.
+# Needs JDK 21, ANDROID_HOME, NDK_HOME, the aarch64-linux-android target and make android-init.
+build-android-debug:
+	$(NODE) scripts/project.mjs locks
+	$(NODE) scripts/android-configure.mjs --check
+	$(NPM) run tauri -- android build --ci --debug --target aarch64 --apk -- --locked
+security:
+	$(MAKE) secrets
+	$(MAKE) trivy
+	$(MAKE) lint-workflows
+# Whole git history; the pre-commit hook scans each staged change before it lands.
+secrets:
+	$(GITLEAKS) git --redact --no-banner -v .
+# Lockfile vulnerabilities and secrets in the working tree. No container image is built here.
+trivy:
+	$(TRIVY) fs --quiet --scanners vuln,secret $(TRIVY_SKIP) --severity HIGH,CRITICAL --exit-code 1 .
+# zizmor adds its online audits (impostor commits, known-vulnerable actions) when GH_TOKEN is set.
+lint-workflows:
+	$(ACTIONLINT)
+	$(ZIZMOR) .github/workflows
+# Advisory databases change without a commit here: RustSec and the npm registry, network required.
+audit:
+	$(CARGO) audit --file src-tauri/Cargo.lock
+	$(NPM) audit --audit-level=high
+hooks:
+	$(PRE_COMMIT) install --install-hooks
+# Simulates one releases.yml job in Docker (amd64 under emulation), for workflow changes only.
+act:
+	$(ACT) $(ACT_EVENT) -W .github/workflows/releases.yml -j $(ACT_JOB) \
+		--container-architecture linux/amd64 -P ubuntu-24.04=$(ACT_IMAGE) $(ACT_ARGS)
+# Weekly launchd job (Monday 09:00) running make audit security; it replaces a cron workflow.
+schedule-audit:
+	@test "$$(uname -s)" = Darwin || { echo "error: launchd scheduling needs macOS"; exit 1; }
+	@mkdir -p "$(dir $(AUDIT_PLIST))" "$(dir $(AUDIT_LOG))"
+	sed -e 's|@LABEL@|$(AUDIT_LABEL)|g' -e 's|@REPO@|$(CURDIR)|g' -e 's|@PATH@|$(PATH)|g' \
+		-e 's|@LOG@|$(AUDIT_LOG)|g' scripts/launchd/audit.plist > "$(AUDIT_PLIST)"
+	plutil -lint "$(AUDIT_PLIST)"
+	-launchctl bootout gui/$$(id -u)/$(AUDIT_LABEL) 2>/dev/null
+	launchctl bootstrap gui/$$(id -u) "$(AUDIT_PLIST)"
+	@echo "Scheduled $(AUDIT_LABEL); output goes to $(AUDIT_LOG)."
+unschedule-audit:
+	-launchctl bootout gui/$$(id -u)/$(AUDIT_LABEL)
+	rm -f "$(AUDIT_PLIST)"
+
+# -----------------------------------------------------------------------------
 # GitHub — CLI auth, local repo init, gh repo create, push (override as needed)
 # -----------------------------------------------------------------------------
 

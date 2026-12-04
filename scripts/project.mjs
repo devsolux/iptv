@@ -186,6 +186,12 @@ make fmt / check            Apply formatting / run non-mutating verification
 make test / test-rust       Frontend algorithm tests / Rust workspace tests
 make test-sql / test-e2e    SQL invariants / browser integration tests
 make verify-release        Check lockfiles and release metadata; not a certification
+make ci                     Local CI: check, SQL/tool suites, web build, browser tests, native build
+make build-android-debug    Debug aarch64 APK that compiles the Media3 player plugin
+make security / audit       gitleaks, trivy, actionlint, zizmor / RustSec and npm advisories
+make hooks                  Install the pre-commit and pre-push gates (needs pre-commit)
+make act                    Simulate a releases.yml job in Docker (ACT_JOB, default verify)
+make schedule-audit         Weekly launchd run of make audit security (macOS; unschedule-audit)
 make clean[-web|-rust|-android]
                             Remove known outputs only; retain sources, locks and user data
 
