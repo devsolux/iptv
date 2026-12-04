@@ -322,6 +322,17 @@ Release notes and resulting changes:
 
 Not executed: `make build-android-debug` (Tauri 2.13 changes the Android host and back handling, so it is due before the next release), Android Back on a device, the Linux and Windows builds on the new gtk/webkit2gtk stack (the release workflow runs them), `make act`, any playback.
 
+## Python baseline and linters (December 4, 2026)
+
+The suites in `tests/sql` and `tests/tools` are the only Python code and use only the standard library. `pyproject.toml` declares `requires-python = ">=3.12"`, the interpreter of the release runner's Ubuntu 24.04, and a uv dev group with `ruff==0.17.6` and `mypy==2.4.1`, the latest PyPI releases; `uv.lock` pins them. `.python-version` selects 3.12, and the Makefile now runs the suites with `python3.12` instead of the first `python3` on `PATH` (3.11 on this host). `make lint-python`, part of `make ci` and of the pre-commit hooks, runs ruff and mypy. ruff sorted the imports and reformatted both files. mypy found two unchecked optionals: the `CHANNEL_FILTER` extraction now stops with a clear message when the constant is no longer a single literal, and `NODE` is an empty string rather than `None` when Node.js is absent. The suites stay on `unittest`, so no pytest dependency is added.
+
+| Check | Result |
+| --- | --- |
+| `uv lock`, `make lint-python` | Passed: ruff check and format, mypy (no issues in 2 files) |
+| `make test-sql test-tools` with `python3.12` | 12 and 8 tests passed |
+| `make security` | trivy scanned `uv.lock`: no finding |
+| `pre-commit run --all-files` | All eight pre-commit hooks passed |
+
 ## Defects found by this verification
 
 Running the real toolchain for the first time exposed defects that are now fixed and covered:

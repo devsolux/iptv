@@ -1,15 +1,18 @@
 """Exercise build tooling against isolated temporary repositories; never user data."""
+
 import hashlib
 import json
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import tempfile
 import unittest
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-NODE = shutil.which('node')
+# Empty when Node.js is absent, which skips the class below.
+NODE = shutil.which('node') or ''
+
 
 @unittest.skipUnless(NODE, 'Node.js is required for build-tool tests')
 class ProjectTools(unittest.TestCase):
@@ -17,22 +20,53 @@ class ProjectTools(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory(prefix='iptv-tools-')
         self.root = Path(self.temp.name) / 'project'
         # Skip every generated output the tests recreate, so earlier local runs cannot collide.
-        shutil.copytree(ROOT, self.root, ignore=shutil.ignore_patterns(
-            'node_modules', 'target', 'dist', 'gen', '__pycache__', '.git',
-            'test-results', 'playwright-report'))
+        shutil.copytree(
+            ROOT,
+            self.root,
+            ignore=shutil.ignore_patterns(
+                'node_modules',
+                'target',
+                'dist',
+                'gen',
+                '__pycache__',
+                '.git',
+                'test-results',
+                'playwright-report',
+                '.venv',
+                '.ruff_cache',
+                '.mypy_cache',
+            ),
+        )
 
     def tearDown(self):
         self.temp.cleanup()
 
     def run_script(self, name, *args, env=None):
-        return subprocess.run([NODE, str(self.root / 'scripts' / name), *args],
-                              cwd=self.root, env=env, capture_output=True, text=True, timeout=20)
+        return subprocess.run(
+            [NODE, str(self.root / 'scripts' / name), *args],
+            cwd=self.root,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=20,
+        )
 
     def test_cleanup_removes_only_known_outputs(self):
-        removed = ['dist', 'node_modules/.cache', 'src-tauri/target',
-                   'src-tauri/gen/android/app/build', 'playwright-report', 'test-results']
-        retained = ['private/vault.db', 'package-lock.json', 'src-tauri/Cargo.lock',
-                    'node_modules/a-package/index.js', 'src-tauri/gen/android/app/src/main/marker']
+        removed = [
+            'dist',
+            'node_modules/.cache',
+            'src-tauri/target',
+            'src-tauri/gen/android/app/build',
+            'playwright-report',
+            'test-results',
+        ]
+        retained = [
+            'private/vault.db',
+            'package-lock.json',
+            'src-tauri/Cargo.lock',
+            'node_modules/a-package/index.js',
+            'src-tauri/gen/android/app/src/main/marker',
+        ]
         for item in removed:
             directory = self.root / item
             directory.mkdir(parents=True)
@@ -87,7 +121,10 @@ class ProjectTools(unittest.TestCase):
         self.assertIn('127.0.0.1', release)
         self.assertIn('<base-config cleartextTrafficPermitted="true"', debug)
         icons = self.root / 'src-tauri/icons/android'
-        for icon in ['mipmap-anydpi-v26/ic_launcher.xml', 'mipmap-xxxhdpi/ic_launcher_foreground.png']:
+        for icon in [
+            'mipmap-anydpi-v26/ic_launcher.xml',
+            'mipmap-xxxhdpi/ic_launcher_foreground.png',
+        ]:
             self.assertEqual((path.parent / 'res' / icon).read_bytes(), (icons / icon).read_bytes())
 
     def test_android_check_rejects_stock_launcher_icons(self):
@@ -102,7 +139,9 @@ class ProjectTools(unittest.TestCase):
 
     def test_android_preserves_user_managed_policy(self):
         path = self.manifest()
-        original = path.read_text().replace('<application ', '<application android:networkSecurityConfig="@xml/custom" ')
+        original = path.read_text().replace(
+            '<application ', '<application android:networkSecurityConfig="@xml/custom" '
+        )
         path.write_text(original)
         result = self.run_script('android-configure.mjs')
         self.assertNotEqual(result.returncode, 0)
@@ -119,14 +158,18 @@ class ProjectTools(unittest.TestCase):
         package_path = self.root / 'package.json'
         package = json.loads(package_path.read_text())
         for group in ['dependencies', 'devDependencies']:
-            package[group] = {key: value if value != 'latest' else '1.2.3'
-                              for key, value in package[group].items()}
+            package[group] = {
+                key: value if value != 'latest' else '1.2.3'
+                for key, value in package[group].items()
+            }
         package_path.write_text(json.dumps(package))
         # Only a validator fixture, not a dependency graph or an installable lock.
         root_package = {'version': package['version']}
         for group in ['dependencies', 'devDependencies']:
             root_package[group] = dict(reversed(list(package[group].items())))
-        (self.root / 'package-lock.json').write_text(json.dumps({'lockfileVersion': 3, 'packages': {'': root_package}}))
+        (self.root / 'package-lock.json').write_text(
+            json.dumps({'lockfileVersion': 3, 'packages': {'': root_package}})
+        )
         (self.root / 'src-tauri/Cargo.lock').write_text('# Validator presence fixture only\n')
         result = self.run_script('project.mjs', 'locks')
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -138,15 +181,24 @@ class ProjectTools(unittest.TestCase):
         npm = tools / 'npm'
         npm.write_text('#!/bin/sh\necho 10.9.2\n')
         npm.chmod(0o755)
-        manifests = ['package.json', 'src-tauri/Cargo.toml', 'rust-toolchain.toml',
-                     'src-tauri/plugins/player/android/build.gradle.kts']
-        before = {name: hashlib.sha256((self.root / name).read_bytes()).hexdigest() for name in manifests}
+        manifests = [
+            'package.json',
+            'src-tauri/Cargo.toml',
+            'rust-toolchain.toml',
+            'src-tauri/plugins/player/android/build.gradle.kts',
+        ]
+        before = {
+            name: hashlib.sha256((self.root / name).read_bytes()).hexdigest() for name in manifests
+        }
         env = dict(os.environ, PATH=str(tools))
         result = self.run_script('bootstrap.mjs', env=env)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('cargo', result.stderr)
-        after = {name: hashlib.sha256((self.root / name).read_bytes()).hexdigest() for name in manifests}
+        after = {
+            name: hashlib.sha256((self.root / name).read_bytes()).hexdigest() for name in manifests
+        }
         self.assertEqual(before, after)
+
 
 if __name__ == '__main__':
     unittest.main()

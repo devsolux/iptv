@@ -41,7 +41,7 @@ cosign verify-blob --bundle IPTV-1.1.0-macos-universal.dmg.sigstore.json \
 
 ## First build
 
-Install the native prerequisites for your operating system, Node 24 or newer and Rust 1.100.1 or newer (`rust-toolchain.toml` pins it), then:
+Install the native prerequisites for your operating system, Node 24 or newer, Rust 1.100.1 or newer (`rust-toolchain.toml` pins it) and Python 3.12 or newer, then:
 
 ```sh
 make doctor
@@ -80,8 +80,8 @@ make dev-android            # Connected Android development device
 make build-android          # ARMv7 and ARM64 Android packages
 make build-macos-universal  # Both Mac architectures, on macOS
 make test                   # Dependency-free frontend unit tests
-make test-sql               # SQLite invariant tests, Python 3 required
-make test-tools             # Build-tool safety tests, Python 3 required
+make test-sql               # SQLite invariant tests, Python 3.12+ required
+make test-tools             # Build-tool safety tests, Python 3.12+ required
 make test-e2e               # Requires installed Playwright browser
 make ci                     # Full local CI, run before pushing
 make security               # gitleaks, trivy, actionlint and zizmor

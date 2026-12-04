@@ -4,7 +4,7 @@ Snapshot reviewed on **October 13, 2026**. Product: **IPTV**, identifier **com.d
 
 ## Prerequisites
 
-Use Node 24 or newer; `.node-version` selects 26.14.0, the current LTS. npm 11 or newer is accepted. `rust-toolchain.toml` selects Rust 1.100.1 with Rustfmt and Clippy, and the Cargo workspace declares `rust-version = "1.100.1"`. Install platform prerequisites from the [Tauri documentation](https://v2.tauri.app/start/prerequisites/). No project task performs global package installation.
+Use Node 24 or newer; `.node-version` selects 26.14.0, the current LTS. npm 11 or newer is accepted. `rust-toolchain.toml` selects Rust 1.100.1 with Rustfmt and Clippy, and the Cargo workspace declares `rust-version = "1.100.1"`. The SQL and tooling suites need Python 3.12 or newer: the Makefile runs them with the interpreter `.python-version` names (`python3.12`), and `make lint-python` runs ruff and mypy through [uv](https://docs.astral.sh/uv/) from `pyproject.toml` and `uv.lock`. Install platform prerequisites from the [Tauri documentation](https://v2.tauri.app/start/prerequisites/). No project task performs global package installation.
 
 macOS needs Xcode command-line tools; the configured application minimum is macOS 13.3. Universal builds need the `aarch64-apple-darwin` and `x86_64-apple-darwin` Rust targets. Windows requires the MSVC build tools and WebView2. Linux needs the GTK/WebKitGTK development packages and the appropriate GStreamer codecs for actual media playback. System codec availability must be tested separately from compilation.
 
@@ -70,21 +70,21 @@ Windows users without GNU Make can use `npm run dev`, `npm run bootstrap`, `npm 
 GitHub Actions only packages releases. No workflow runs on push, pull request or a schedule, and there is no Dependabot; every check runs on the developer's machine before a push. The tools come from Homebrew and Cargo:
 
 ```sh
-brew install gitleaks trivy actionlint zizmor pre-commit act
+brew install gitleaks trivy actionlint zizmor pre-commit act uv
 cargo install cargo-audit --locked
 make hooks        # once per clone: installs the pre-commit and pre-push gates
 ```
 
 | Command | Runs |
 | --- | --- |
-| `make ci` | `make install` (lockfile check, `npm ci`, `cargo fetch --locked`), `make check`, `make test-sql test-tools`, `make build-web`, `make test-e2e`, then an unbundled Tauri build for the current host (`make build-native`) |
+| `make ci` | `make install` (lockfile check, `npm ci`, `cargo fetch --locked`), `make check`, `make lint-python`, `make test-sql test-tools`, `make build-web`, `make test-e2e`, then an unbundled Tauri build for the current host (`make build-native`) |
 | `make build-android-debug` | Debug aarch64 APK that compiles the Rust core, the Tauri host and the Media3 player plugin; needs JDK 21, `ANDROID_HOME`, `NDK_HOME`, the `aarch64-linux-android` target and `make android-init` |
 | `make security` | `gitleaks git` over the whole history, `trivy fs` over the lockfiles and working tree (fails on HIGH or CRITICAL), `actionlint` and `zizmor` over `.github/workflows/` |
 | `make audit` | `cargo audit` against `src-tauri/Cargo.lock` and `npm audit --audit-level=high`; both query advisory databases over the network |
 | `make act` | Runs one `releases.yml` job (`ACT_JOB`, default `verify`) in Docker as `linux/amd64`; extra flags go in `ACT_ARGS`, for example a `GITHUB_TOKEN` secret for the Cosign lookup |
 | `make schedule-audit` | Installs a launchd agent that runs `make -k audit security` every Monday at 09:00 and logs to `~/Library/Logs/iptv-audit.log`; `make unschedule-audit` removes it |
 
-The git gates in `.pre-commit-config.yaml` call the installed tools directly; pre-commit downloads nothing. Before each commit they run gitleaks on the staged change, Biome on staged sources, rustfmt when Rust files change, the source policy, and actionlint and zizmor when a workflow changes. Before each push they run `make check test-sql test-tools test-e2e` and `make trivy`. zizmor adds its online audits (impostor commits, known-vulnerable actions) when `GH_TOKEN` is set. The project builds no container image, so there is no `trivy image` step. A Mac covers only the macOS part of the former Ubuntu, macOS and Windows native matrix. `releases.yml` still verifies on Ubuntu and builds on all three before packaging, and `make act` reproduces its Ubuntu `verify` job locally when Docker is running.
+The git gates in `.pre-commit-config.yaml` call the installed tools directly, and ruff and mypy through the uv environment `uv.lock` pins; pre-commit itself downloads nothing. Before each commit they run gitleaks on the staged change, Biome on staged sources, rustfmt when Rust files change, ruff and mypy when Python files change, the source policy, and actionlint and zizmor when a workflow changes. Before each push they run `make check test-sql test-tools test-e2e` and `make trivy`. zizmor adds its online audits (impostor commits, known-vulnerable actions) when `GH_TOKEN` is set. The project builds no container image, so there is no `trivy image` step. A Mac covers only the macOS part of the former Ubuntu, macOS and Windows native matrix. `releases.yml` still verifies on Ubuntu and builds on all three before packaging, and `make act` reproduces its Ubuntu `verify` job locally when Docker is running.
 
 ## Release ownership
 

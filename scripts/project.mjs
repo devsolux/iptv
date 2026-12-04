@@ -92,6 +92,7 @@ export function verifySource() {
     'src-tauri/Cargo.toml',
     'src-tauri/crates/iptv-core/Cargo.toml',
     'src-tauri/plugins/player/Cargo.toml',
+    'pyproject.toml',
   ])
     if (!read(file).includes('version = "1.1.0"')) fail(`Version mismatch in ${file}`);
   const forbidden =
@@ -186,7 +187,7 @@ make fmt / check            Apply formatting / run non-mutating verification
 make test / test-rust       Frontend algorithm tests / Rust workspace tests
 make test-sql / test-e2e    SQL invariants / browser integration tests
 make verify-release        Check lockfiles and release metadata; not a certification
-make ci                     Local CI: check, SQL/tool suites, web build, browser tests, native build
+make ci                     Local CI: check, lint-python, SQL/tool suites, web build, e2e, native build
 make build-android-debug    Debug aarch64 APK that compiles the Media3 player plugin
 make security / audit       gitleaks, trivy, actionlint, zizmor / RustSec and npm advisories
 make hooks                  Install the pre-commit and pre-push gates (needs pre-commit)

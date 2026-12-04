@@ -1,5 +1,6 @@
 # Local git gates that replace the hosted push and pull-request workflow (docs/BUILDING.md).
-# Every hook runs a tool already installed on this machine; pre-commit downloads nothing.
+# Hooks run tools installed on this machine; pre-commit itself downloads nothing. The Python
+# hooks run ruff and mypy from the uv environment that uv.lock pins.
 # Install both stages once with `make hooks`.
 minimum_pre_commit_version: '3.2.0'
 default_install_hook_types: [pre-commit, pre-push]
@@ -24,6 +25,17 @@ repos:
         entry: cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
         language: system
         files: \.rs$
+        pass_filenames: false
+      - id: ruff
+        name: ruff check and format --check
+        entry: sh -c 'uv run --frozen ruff check "$@" && uv run --frozen ruff format --check "$@"' --
+        language: system
+        types: [python]
+      - id: mypy
+        name: mypy
+        entry: uv run --frozen mypy
+        language: system
+        types: [python]
         pass_filenames: false
       - id: source-policy
         name: source policy (project.mjs verify)

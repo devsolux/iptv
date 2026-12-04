@@ -2,7 +2,9 @@
 NPM ?= npm
 NODE ?= node
 CARGO ?= cargo
-PYTHON ?= python3
+# The interpreter named by .python-version (python3.12), not whichever python3 is first on PATH.
+PYTHON ?= python$(or $(strip $(shell cat .python-version 2>/dev/null)),3)
+UV ?= uv
 TAURI_MANIFEST := src-tauri/Cargo.toml
 .PHONY: help doctor bootstrap install dev dev-web dev-android android-init icons build build-web build-android build-macos-universal fmt lint typecheck check test test-rust test-sql test-tools test-e2e clean clean-web clean-rust clean-android verify-source verify-release
 
@@ -94,23 +96,30 @@ ACT_IMAGE ?= catthehacker/ubuntu:act-24.04
 ACT_EVENT ?= workflow_dispatch
 ACT_JOB ?= verify
 ACT_ARGS ?=
-TRIVY_SKIP := --skip-dirs node_modules --skip-dirs dist --skip-dirs src-tauri/target --skip-dirs src-tauri/gen
+TRIVY_SKIP := --skip-dirs node_modules --skip-dirs dist --skip-dirs src-tauri/target --skip-dirs src-tauri/gen \
+	--skip-dirs .venv
 AUDIT_LABEL := com.devsolux.iptv.audit
 AUDIT_PLIST := $(HOME)/Library/LaunchAgents/$(AUDIT_LABEL).plist
 AUDIT_LOG ?= $(HOME)/Library/Logs/iptv-audit.log
 
-.PHONY: ci build-native build-android-debug security secrets trivy lint-workflows audit hooks act \
-	schedule-audit unschedule-audit
+.PHONY: ci lint-python build-native build-android-debug security secrets trivy lint-workflows audit \
+	hooks act schedule-audit unschedule-audit
 
 # What the hosted push/pull-request workflow used to run, on this machine and in this order,
 # starting like it from a clean install of the committed lockfiles.
 ci:
 	$(MAKE) install
 	$(MAKE) check
+	$(MAKE) lint-python
 	$(MAKE) test-sql test-tools
 	$(MAKE) build-web
 	$(MAKE) test-e2e
 	$(MAKE) build-native
+# ruff and mypy at the versions pinned in pyproject.toml and uv.lock; uv creates .venv on demand.
+lint-python:
+	$(UV) run --frozen ruff check tests
+	$(UV) run --frozen ruff format --check tests
+	$(UV) run --frozen mypy
 # Unbundled release build for the current host; Tauri runs the frontend build first.
 build-native:
 	$(NPM) run tauri -- build --no-bundle -- --locked

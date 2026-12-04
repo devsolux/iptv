@@ -23,10 +23,11 @@ routing and D-pad focus. Media bytes never cross JSON IPC; the UI only receives 
 ## Fixed identity: do not change
 
 - Version is `1.1.0` everywhere: `package.json` and the two root entries of `package-lock.json`,
-  `src-tauri/tauri.conf.json`, the three `Cargo.toml` files and their `Cargo.lock` entries, `AppStatus`
-  in `src-tauri/src/lib.rs`, `statusSchema` in `src/lib/contracts.ts`, `src/lib/preview.ts` and the
-  bootstrap User-Agent. `scripts/project.mjs verify` and the identity check of
-  `.github/workflows/releases.yml` hard-code it, so a version change updates them in the same commit.
+  `src-tauri/tauri.conf.json`, the three `Cargo.toml` files and their `Cargo.lock` entries,
+  `pyproject.toml` and its `uv.lock` entry, `AppStatus` in `src-tauri/src/lib.rs`, `statusSchema` in
+  `src/lib/contracts.ts`, `src/lib/preview.ts` and the bootstrap User-Agent.
+  `scripts/project.mjs verify` and the identity check of `.github/workflows/releases.yml`
+  hard-code it, so a version change updates them in the same commit.
 - Product `IPTV`, identifier `com.devsolux.iptv`, package name `iptv`. Tauri stays on major 2.
 - Do not bump versions, rename the identity or create release tags unless asked.
 
@@ -76,6 +77,7 @@ make ci           # full local CI: check, SQL/tool suites, web build, e2e, unbun
 make security     # gitleaks over history, trivy (HIGH/CRITICAL), actionlint + zizmor on workflows
 make audit        # cargo audit + npm audit against current advisories (network)
 make hooks        # install the pre-commit and pre-push gates (pre-commit)
+make lint-python  # ruff and mypy on tests/ through uv (pinned in pyproject.toml / uv.lock)
 ```
 
 Every build and test target has an npm/cargo equivalent (see `docs/BUILDING.md`). Before committing run
@@ -88,7 +90,8 @@ Every build and test target has an npm/cargo equivalent (see `docs/BUILDING.md`)
   `-D warnings`. Keep comments sparse and about *why*.
 - Dependencies are exact versions only (`.npmrc` has `save-exact`); ranges or `latest` fail
   `make verify-release`. Upgrades are a deliberate `make bootstrap` run (it moves **every** dependency
-  to latest); review API changes and commit `package-lock.json` and `src-tauri/Cargo.lock` together.
+  to latest); review API changes and commit `package-lock.json`, `src-tauri/Cargo.lock` and
+  `uv.lock` with their manifests.
 - Suppress a lint rule only with a `biome-ignore` comment that states the reason.
 - `public/flags/*.svg` are vendored third-party assets: keep them byte-identical. Asset rights are
   recorded in `public/ASSET_PROVENANCE.txt`; the MIT license covers the source code.
