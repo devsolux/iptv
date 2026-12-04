@@ -536,6 +536,7 @@ jobs:
               "$asset"
           done
           sha256sum --check --strict SHA256SUMS
+          # shellcheck disable=SC2016 # The backticks are literal Markdown code spans.
           {
             printf '## Signature verification\n\n'
             printf 'Identity: `%s`\n\n' "$CERTIFICATE_IDENTITY"
