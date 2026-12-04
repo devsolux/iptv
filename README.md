@@ -19,7 +19,7 @@ Source URLs, headers and stream secrets are sealed with XChaCha20-Poly1305 under
 
 ## Installing a release
 
-[Releases](https://github.com/devsolux/iptv/releases) carry Linux, Windows, macOS and Android packages, a `SHA256SUMS` manifest and a keyless Sigstore bundle for every file. No operating-system vendor has signed them, so verify a download before you trust it (Cosign 3):
+[Releases](https://github.com/devsolux/iptv/releases) carry Linux, Windows, macOS and Android packages, a `SHA256SUMS` manifest and a keyless Sigstore bundle for every file. The release workflow adds Apple Developer ID signing with notarization, Windows Authenticode and Android release signing when their credentials are configured (see [building](docs/BUILDING.md#release-ownership)); until then, and always for Linux, the Sigstore bundle is the only signature, so verify a download before you trust it (Cosign 3):
 
 ```sh
 cosign verify-blob --bundle IPTV-1.1.0-macos-universal.dmg.sigstore.json \
@@ -28,16 +28,16 @@ cosign verify-blob --bundle IPTV-1.1.0-macos-universal.dmg.sigstore.json \
   IPTV-1.1.0-macos-universal.dmg
 ```
 
-- **macOS (universal: Apple silicon and Intel, macOS 13.3 or newer).** The app is ad-hoc signed and **not notarized**, so Gatekeeper reports "IPTV is damaged and can't be opened" or blocks it as coming from an unidentified developer. Open the `.dmg`, drag **IPTV** to Applications, then clear the quarantine attributes once in Terminal; you **must** do this before the first launch and again after every update:
+- **macOS (universal: Apple silicon and Intel, macOS 13.3 or newer).** A notarized release opens normally. Without Apple credentials the app is ad-hoc signed and **not notarized** (the workflow run summary says which), so Gatekeeper reports "IPTV is damaged and can't be opened" or blocks it as coming from an unidentified developer. Open the `.dmg`, drag **IPTV** to Applications, then clear the quarantine attributes once in Terminal; you **must** do this before the first launch and again after every update:
 
   ```sh
   xattr -cr /Applications/IPTV.app
   ```
 
   Using the `.app.tar.gz` instead, run `xattr -cr` on the extracted `IPTV.app`. Prefix the command with `sudo` if macOS reports a permission error. Only do this for a download you verified: it removes the protection macOS applies to files from the internet.
-- **Windows.** The installers carry no Authenticode signature; SmartScreen asks for confirmation (**More info → Run anyway**).
+- **Windows.** Installers built without an Authenticode certificate are unsigned; SmartScreen then asks for confirmation (**More info → Run anyway**).
 - **Linux.** Make the AppImage executable (`chmod +x`), or install the `.deb` or `.rpm`.
-- **Android and Fire TV.** Packages named `unsigned` cannot be installed; they are produced when the repository has no Android signing secrets (see [building](docs/BUILDING.md)).
+- **Android and Fire TV.** Packages named `unsigned` cannot be installed; they are produced when the `signing` environment has no Android signing secrets (see [building](docs/BUILDING.md#release-ownership)).
 
 ## First build
 
@@ -100,7 +100,7 @@ No command deploys, publishes, creates signing keys or erases application user d
 
 ## Continuous integration
 
-CI runs on the developer's machine, not on GitHub-hosted runners: no workflow runs on push, pull request or a schedule. `make ci` runs the source policy, typecheck, Biome, unit tests, rustfmt, Clippy and Rust tests, the SQL and tooling suites, the web build, the browser specifications and an unbundled Tauri build; `make build-android-debug` compiles the Media3 player plugin in a debug aarch64 APK. `make security` scans the git history with gitleaks, the lockfiles and working tree with trivy and the release workflow with actionlint and zizmor; `make audit` checks RustSec and npm advisories. `make hooks` installs the git gates from `.pre-commit-config.yaml`: gitleaks, Biome, rustfmt and the source policy before each commit, the test suites and trivy before each push. `make schedule-audit` runs `make audit security` weekly through launchd. See [Building](docs/BUILDING.md#local-ci-and-security-gates). The only workflow, `releases.yml`, runs on `workflow_dispatch` or a published release: it validates identity and pins, re-runs the checks, builds Linux, Windows, macOS universal and Android packages from the committed lockfiles, signs them with keyless Sigstore and attaches them to the release. Actions are pinned to the commit of their latest release; nothing in CI resolves or upgrades dependencies.
+CI runs on the developer's machine, not on GitHub-hosted runners: no workflow runs on push, pull request or a schedule. `make ci` runs the source policy, typecheck, Biome, unit tests, rustfmt, Clippy and Rust tests, the SQL and tooling suites, the web build, the browser specifications and an unbundled Tauri build; `make build-android-debug` compiles the Media3 player plugin in a debug aarch64 APK. `make security` scans the git history with gitleaks, the lockfiles and working tree with trivy and the release workflow with actionlint and zizmor; `make audit` checks RustSec and npm advisories. `make hooks` installs the git gates from `.pre-commit-config.yaml`: gitleaks, Biome, rustfmt and the source policy before each commit, the test suites and trivy before each push. `make schedule-audit` runs `make audit security` weekly through launchd. See [Building](docs/BUILDING.md#local-ci-and-security-gates). The only workflow, `releases.yml`, runs on `workflow_dispatch` or a published release: it validates identity and pins, re-runs the checks, builds Linux, Windows, macOS universal and Android packages from the committed lockfiles, applies the operating-system signatures whose credentials the `signing` environment holds, signs every package with keyless Sigstore and attaches them to the release. Actions are pinned to the commit of their latest release; nothing in CI resolves or upgrades dependencies.
 
 ## Important compatibility boundary
 

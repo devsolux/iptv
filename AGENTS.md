@@ -57,6 +57,10 @@ routing and D-pad focus. Media bytes never cross JSON IPC; the UI only receives 
 - Keep the release workflow hardened: top-level `permissions: contents: read`, write permissions
   only on the job that needs them, every action pinned to a full commit SHA, one concurrency
   group. Run `make security` (actionlint and zizmor among them) after editing it.
+- Signing secrets (Apple, Windows, Android) are read only by the build jobs that run in the
+  `signing` environment; each set is all-or-nothing, and an empty set falls back to the
+  unsigned or ad-hoc package. Keyless Cosign signs every package in every run and is never
+  made conditional: it is the only signature for Linux and for that fallback.
 - `make hooks` installs the pre-commit and pre-push gates once per clone; never bypass them with
   `--no-verify`. Pushing is the only gate before `origin`, so run `make ci` before a push that
   touches code.

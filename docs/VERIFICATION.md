@@ -333,6 +333,27 @@ The suites in `tests/sql` and `tests/tools` are the only Python code and use onl
 | `make security` | trivy scanned `uv.lock`: no finding |
 | `pre-commit run --all-files` | All eight pre-commit hooks passed |
 
+## Release signing and workflow update (December 4, 2026)
+
+`releases.yml` now applies operating-system signatures when their credentials exist and keeps keyless Sigstore as the signature of every package in every run. The Apple, Windows and Android secrets are read only by the desktop and Android build jobs, which run in the new `signing` deployment environment; each set is all-or-nothing, and an empty set falls back to the previous output (ad-hoc macOS, unsigned Windows, `unsigned` Android) with the Sigstore bundle as its only signature. With Apple credentials the macOS job imports the Developer ID certificate into a temporary keychain, Tauri signs with it by certificate hash, the job signs the disk image if Tauri did not, submits the disk image to `notarytool` once, staples the disk image and the application and requires `stapler validate` and `spctl` to accept both. With a Windows `.pfx` the job imports it into the user store and passes Tauri a `certificateThumbprint` configuration (SHA-256, RFC 3161 timestamp, `WINDOWS_TIMESTAMP_URL` or DigiCert), then requires `Get-AuthenticodeSignature` to report both installers valid. The secret names are the ones Tauri 2.13 documents (`APPLE_CERTIFICATE`, `APPLE_ID`, `APPLE_API_KEY`, ...), plus `APPLE_API_PRIVATE_KEY` for the `.p8` contents and `WINDOWS_CERTIFICATE` for the `.pfx`.
+
+Other changes: `actions/setup-node` v7.1.0 → v7.2.0, `actions/setup-java` v6.2.0 → v6.3.0 (its Java problem matcher is now opt-in; this workflow does not use it) and `sigstore/cosign-installer` v4.1.3 → v4.1.4, each pinned to the commit of its tag as read through the GitHub API; `actions/checkout` v7.0.1, `actions/upload-artifact` v7.0.2 and `actions/download-artifact` v8.0.2 were current. `prepare` still resolves Cosign itself: the latest release is v3.1.6, which fixes four advisories, while cosign-installer v4.1.4 defaults to v3.1.5. The verify job adds `actions/setup-python` v7.1.0 (from `.python-version`) and `astral-sh/setup-uv` v10.4.2 (uv 0.13.13, cache disabled) and runs `make lint-python`, which `make ci` already ran but the release did not. macOS builds move from `macos-15` to `macos-26`, whose image lists the same bash 3.2 and Python tool cache. Every Ubuntu job stays on 24.04: `ubuntu-latest` is now 26.04, but Linux packages built there would require its newer glibc. The two permissions that grant write access carry the comments zizmor's pedantic audit asks for.
+
+Environment: macOS on Apple M4, actionlint 1.7.12 with shellcheck 0.12.0, zizmor 1.33.1, uv 0.13.12, `/bin/bash` 3.2.57 (the macOS runner's shell).
+
+| Check | Result |
+| --- | --- |
+| actionlint (with shellcheck) | No findings |
+| zizmor, default and `--persona=auditor`, online (`GH_TOKEN` set) | No findings; `secrets-outside-env` (four findings for the Android secrets before) and `undocumented-permissions` (two) are resolved |
+| The macOS signing step under `/bin/bash` 3.2 | No credentials: `mode=adhoc`, identity `-`; a certificate alone, an identity alone, a notarization set alone and both notarization sets each fail with the partial-configuration error |
+| The notarization result parser | `Accepted` and `Invalid` JSON and non-JSON output parsed as expected |
+| Ruby YAML parse of `releases.yml` | Passed |
+| `make check` | Passed: source policy, typecheck, Biome, 21 unit tests, rustfmt, Clippy `-D warnings`, 31 Rust tests (4 live checks ignored) |
+| `make test-sql test-tools`, `make lint-python` | 12 SQLite and 8 build-tool tests passed; ruff and mypy clean |
+| `make security` | Passed: no leak in 28 commits, no HIGH or CRITICAL trivy finding, actionlint and zizmor clean |
+
+Not executed: a run of `releases.yml`, so none of the new steps has run on GitHub-hosted runners; the PowerShell steps (no PowerShell on this host); Developer ID signing, notarization and stapling, and Authenticode signing, because no certificate is available here and none is configured in the repository; the `macos-26` image.
+
 ## Defects found by this verification
 
 Running the real toolchain for the first time exposed defects that are now fixed and covered:
@@ -347,7 +368,7 @@ Running the real toolchain for the first time exposed defects that are now fixed
 
 ## Not executed / not established
 
-Installation-signed Android packages (no signing secrets are configured, so the release carries `unsigned` APK/AAB files) and installing them on a device; macOS Developer ID signing and notarization (the `.dmg` is ad-hoc signed and needs `xattr -cr`); Windows Authenticode; release packages for commits after `750808b`; real streaming, decoder and hardware-acceleration behavior; Fire OS 6/7/8 devices, 60 fps, memory, thermal and long-session behavior; dependency license review.
+Installation-signed Android packages (no signing secrets are configured, so the release carries `unsigned` APK/AAB files) and installing them on a device; macOS Developer ID signing and notarization (the `.dmg` is ad-hoc signed and needs `xattr -cr`); Windows Authenticode (the release workflow supports all three since December 4, 2026, but the `signing` environment holds no credentials and the signing paths have not run); release packages for commits after `750808b`; real streaming, decoder and hardware-acceleration behavior; Fire OS 6/7/8 devices, 60 fps, memory, thermal and long-session behavior; dependency license review.
 
 ## Open items
 

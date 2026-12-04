@@ -2,26 +2,40 @@
 # Release packaging for the committed, verified dependency graph.
 #
 # Policy:
-# - Every job installs exactly what the repository pins: .node-version, rust-toolchain.toml,
-#   package-lock.json and src-tauri/Cargo.lock. Nothing is resolved or upgraded in CI; a
-#   missing or stale lock fails `node scripts/project.mjs release` instead of producing a
-#   different build. Dependency upgrades are a deliberate `make bootstrap` commit.
+# - Every job installs exactly what the repository pins: .node-version, .python-version,
+#   rust-toolchain.toml, package-lock.json, src-tauri/Cargo.lock and uv.lock. Nothing is
+#   resolved or upgraded in CI; a missing or stale lock fails `node scripts/project.mjs release`
+#   or `uv run --frozen` instead of producing a different build. Dependency upgrades are a
+#   deliberate `make bootstrap` commit.
 # - This is the only workflow, and it never runs on push, pull_request or schedule. CI, tests
 #   and security scans run locally: make ci, make security and .pre-commit-config.yaml.
-# - Actions are pinned to the commit of their latest stable release (checked 2026-10-16).
-# - Runner images are pinned (ubuntu-24.04, macos-15, windows-2025) so system packages stay known.
+# - Actions are pinned to the commit of their latest stable release (checked 2026-12-04).
+#   Cosign itself is the latest stable v3 release, resolved by `prepare`.
+# - Runner images are pinned so system packages stay known: macos-26 and windows-2025, the
+#   newest images. Ubuntu stays on 24.04 for every job: the AppImage, deb and rpm inherit its
+#   glibc 2.39 floor (26.04 would raise it), and one image keeps the shell and Python
+#   steps of all jobs on the environment past release runs exercised.
 # - Tauri remains on major 2 and generates the Android host; AGP, Kotlin and Gradle versions
 #   come from it. The runner provides Temurin JDK 21, the LTS accepted by current AGP/Gradle.
 #
-# Signing:
-# - Cosign uses GitHub OIDC: NO COSIGN_PRIVATE_KEY or long-lived PAT is needed.
-# - Optional Android installation signing uses four repository secrets:
-#   ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD,
-#   ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD. Supply all four or none.
-# - Without them, Android outputs are explicitly named "unsigned" and are NOT
-#   installable. Cosign does not replace APK signing, Apple Developer ID /
-#   notarization, Windows Authenticode, or Tauri updater signatures.
-# - macOS packages are ad-hoc signed, not notarized; Windows has no Authenticode.
+# Signing: operating-system signatures when the `signing` environment provides them, keyless
+# Sigstore always.
+# - The platform credentials are secrets of the `signing` deployment environment (repository
+#   secrets of the same names work too). Every set is all-or-nothing; a partial set fails.
+#   macOS Developer ID and notarization: APPLE_CERTIFICATE (base64 .p12) and
+#     APPLE_CERTIFICATE_PASSWORD, optionally APPLE_SIGNING_IDENTITY to pin the certificate, plus
+#     APPLE_ID, APPLE_PASSWORD (app-specific) and APPLE_TEAM_ID, or APPLE_API_ISSUER,
+#     APPLE_API_KEY and APPLE_API_PRIVATE_KEY (the App Store Connect .p8 key).
+#   Windows Authenticode: WINDOWS_CERTIFICATE (base64 .pfx) and WINDOWS_CERTIFICATE_PASSWORD;
+#     the repository variable WINDOWS_TIMESTAMP_URL overrides the RFC 3161 server.
+#   Android installation signing: ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD,
+#     ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD.
+# - Fallback when a set is empty: macOS packages are ad-hoc signed and not notarized, Windows
+#   installers carry no Authenticode signature and Android outputs are named "unsigned" (not
+#   installable). Their Sigstore bundle is then the only signature.
+# - Cosign signs every package and SHA256SUMS in every run through GitHub OIDC: no
+#   COSIGN_PRIVATE_KEY or long-lived PAT. It is the only signature Linux packages get, and it
+#   does not grant operating-system trust or replace Tauri updater signatures.
 #
 # workflow_dispatch builds/signs Actions artifacts only. release:published also
 # uploads assets to that existing release; it never creates a release or tag.
@@ -72,7 +86,7 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
           package-manager-cache: false
@@ -151,10 +165,18 @@ jobs:
         with:
           ref: ${{ needs.prepare.outputs.commit }}
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
           package-manager-cache: false
+      # The Makefile runs the suites with the interpreter .python-version names (python3.12).
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: .python-version
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: '0.13.13'
+          enable-cache: false
       - name: Install Linux native prerequisites
         run: |
           sudo apt-get update
@@ -169,11 +191,15 @@ jobs:
           node scripts/project.mjs release
           npm ci
           cargo fetch --manifest-path src-tauri/Cargo.toml --locked
-      - name: Run the project checks, SQL/tooling suites and browser tests
+      - name: Run the project checks, Python linters, SQL/tooling suites and browser tests
+        env:
+          # ruff and mypy come from uv.lock; uv uses the interpreter set up above.
+          UV_PYTHON_DOWNLOADS: never
         run: |
           set -euo pipefail
           make build-web
           make check
+          make lint-python
           make test-sql test-tools
           npm exec -- playwright install --with-deps chromium
           make test-e2e
@@ -182,7 +208,10 @@ jobs:
     name: Build ${{ matrix.platform }}
     needs: [prepare, verify]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
+    # Holds the Apple and Windows signing secrets; empty sets fall back to Sigstore only.
+    environment: signing
+    # Notarization waits for Apple's service on top of the universal build.
+    timeout-minutes: 150
     strategy:
       fail-fast: false
       matrix:
@@ -197,7 +226,7 @@ jobs:
             target: x86_64-pc-windows-msvc
             targets: x86_64-pc-windows-msvc
             bundles: nsis,msi
-          - os: macos-15
+          - os: macos-26
             platform: macos-universal
             target: universal-apple-darwin
             targets: aarch64-apple-darwin x86_64-apple-darwin
@@ -207,7 +236,7 @@ jobs:
         with:
           ref: ${{ needs.prepare.outputs.commit }}
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
           package-manager-cache: false
@@ -236,19 +265,242 @@ jobs:
           node scripts/project.mjs release
           npm ci
           cargo fetch --manifest-path src-tauri/Cargo.toml --locked
+      - name: Import the Developer ID certificate, or fall back to an ad-hoc signature
+        id: apple
+        if: runner.os == 'macOS'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_PRIVATE_KEY: ${{ secrets.APPLE_API_PRIVATE_KEY }}
+        run: |
+          # The macOS runner's bash is 3.2: no mapfile, no empty "${array[@]}" under set -u.
+          set -euo pipefail
+          present() { local name count=0; for name in "$@"; do [[ -z "${!name:-}" ]] || count=$((count + 1)); done; echo "$count"; }
+          certificate=$(present APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD)
+          pinned=$(present APPLE_SIGNING_IDENTITY)
+          apple_id=$(present APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID)
+          api_key=$(present APPLE_API_ISSUER APPLE_API_KEY APPLE_API_PRIVATE_KEY)
+          if (( certificate + pinned + apple_id + api_key == 0 )); then
+            { echo 'mode=adhoc'; echo 'identity=-'; } >> "$GITHUB_OUTPUT"
+            echo 'macOS: no Apple credentials in the signing environment; ad-hoc signed and not notarized, so the Sigstore bundle is the only signature.' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if (( certificate != 2 )) || ! (( (apple_id == 3 && api_key == 0) || (apple_id == 0 && api_key == 3) )); then
+            echo '::error::Apple signing needs APPLE_CERTIFICATE and APPLE_CERTIFICATE_PASSWORD plus one complete notarization set: APPLE_ID, APPLE_PASSWORD and APPLE_TEAM_ID, or APPLE_API_ISSUER, APPLE_API_KEY and APPLE_API_PRIVATE_KEY. Refusing a partial configuration.'
+            exit 1
+          fi
+          # A temporary keychain that Tauri's codesign calls find through the search list. It does
+          # not lock during the build; the hosted runner is discarded after the job.
+          keychain="$RUNNER_TEMP/iptv-signing.keychain-db"
+          certificate_file="$RUNNER_TEMP/iptv-signing.p12"
+          trap 'rm -f "$certificate_file"' EXIT
+          password=$(openssl rand -hex 32)
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          printf '%s' "$APPLE_CERTIFICATE" | tr -d '[:space:]' | base64 --decode > "$certificate_file"
+          security import "$certificate_file" -k "$keychain" -f pkcs12 -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          rm -f "$certificate_file"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" > /dev/null
+          keychains=("$keychain")
+          while IFS= read -r line; do
+            line=${line#*\"}
+            keychains+=("${line%\"}")
+          done < <(security list-keychains -d user)
+          security list-keychains -d user -s "${keychains[@]}"
+          # Sign by certificate hash: the identity name contains the team ID, which may itself be a
+          # secret, and codesign accepts either.
+          pattern='^ *[0-9]+\) ([0-9A-F]{40}) "(Developer ID Application: .+ \(([A-Z0-9]{10})\))"$'
+          hashes=() names=() teams=()
+          while IFS= read -r line; do
+            if [[ "$line" =~ $pattern ]]; then
+              hashes+=("${BASH_REMATCH[1]}") names+=("${BASH_REMATCH[2]}") teams+=("${BASH_REMATCH[3]}")
+            fi
+          done < <(security find-identity -v -p codesigning "$keychain")
+          if (( ${#hashes[@]} != 1 )); then
+            echo "::error::APPLE_CERTIFICATE must hold exactly one valid Developer ID Application identity with its private key and chain; found ${#hashes[@]}."
+            exit 1
+          fi
+          if [[ -n "${APPLE_SIGNING_IDENTITY:-}" && "${names[0]}" != *"$APPLE_SIGNING_IDENTITY"* && "${hashes[0]}" != "$APPLE_SIGNING_IDENTITY" ]]; then
+            echo '::error::APPLE_SIGNING_IDENTITY does not match the certificate in APPLE_CERTIFICATE.'
+            exit 1
+          fi
+          if (( apple_id == 3 )) && [[ "${teams[0]}" != "$APPLE_TEAM_ID" ]]; then
+            echo '::error::APPLE_TEAM_ID does not match the team of the Developer ID certificate.'
+            exit 1
+          fi
+          { echo 'mode=developer-id'; echo "identity=${hashes[0]}"; } >> "$GITHUB_OUTPUT"
+          echo "macOS: Developer ID signing with certificate ${hashes[0]}; notarization follows the build." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Import the Authenticode certificate, or leave the installers unsigned
+        id: windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+          TIMESTAMP_URL: ${{ vars.WINDOWS_TIMESTAMP_URL || 'http://timestamp.digicert.com' }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $given = @('WINDOWS_CERTIFICATE', 'WINDOWS_CERTIFICATE_PASSWORD' | Where-Object { [Environment]::GetEnvironmentVariable($_) })
+          if ($given.Count -eq 0) {
+            Add-Content -LiteralPath $env:GITHUB_OUTPUT -Encoding utf8 -Value 'mode=unsigned'
+            Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Value 'Windows: no Authenticode certificate in the signing environment; the installers are unsigned, so the Sigstore bundle is the only signature.'
+            exit 0
+          }
+          if ($given.Count -ne 2) {
+            throw 'Supply WINDOWS_CERTIFICATE and WINDOWS_CERTIFICATE_PASSWORD together or neither; refusing a partial configuration.'
+          }
+          if ($env:TIMESTAMP_URL -notmatch '^https?://\S+$') { throw 'WINDOWS_TIMESTAMP_URL must be an http(s) RFC 3161 timestamp server.' }
+          function Test-CodeSigning($certificate) {
+            foreach ($extension in $certificate.Extensions) {
+              if ($extension -is [Security.Cryptography.X509Certificates.X509EnhancedKeyUsageExtension] -and
+                  @($extension.EnhancedKeyUsages | ForEach-Object Value) -contains '1.3.6.1.5.5.7.3.3') { return $true }
+            }
+            return $false
+          }
+          $pfx = Join-Path $env:RUNNER_TEMP 'iptv-authenticode.pfx'
+          $encoded = $env:WINDOWS_CERTIFICATE -replace '\s', ''
+          try {
+            [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($encoded))
+            $password = ConvertTo-SecureString -String $env:WINDOWS_CERTIFICATE_PASSWORD -AsPlainText -Force
+            $imported = @(Import-PfxCertificate -FilePath $pfx -CertStoreLocation 'Cert:\CurrentUser\My' -Password $password)
+          } finally {
+            Remove-Item -LiteralPath $pfx -Force -ErrorAction SilentlyContinue
+          }
+          # Read them back from the store: live certificates, whichever way the module returned them.
+          $stored = @($imported | ForEach-Object { Get-Item -LiteralPath "Cert:\CurrentUser\My\$($_.Thumbprint)" })
+          $now = Get-Date
+          $signers = @($stored | Where-Object { $_.HasPrivateKey -and $_.NotBefore -le $now -and $_.NotAfter -gt $now -and (Test-CodeSigning $_) })
+          if ($signers.Count -ne 1) {
+            throw "WINDOWS_CERTIFICATE must hold exactly one current code-signing certificate with its private key; found $($signers.Count)."
+          }
+          $thumbprint = $signers[0].Thumbprint
+          # Tauri signs the application, the NSIS installer and the MSI with signtool through this
+          # merged configuration; a file avoids quoting JSON through npm on Windows.
+          $config = Join-Path $env:RUNNER_TEMP 'tauri-authenticode.json'
+          @{ bundle = @{ windows = @{ certificateThumbprint = $thumbprint; digestAlgorithm = 'sha256'; timestampUrl = $env:TIMESTAMP_URL; tsp = $true } } } |
+            ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $config -Encoding utf8
+          Add-Content -LiteralPath $env:GITHUB_OUTPUT -Encoding utf8 -Value @('mode=authenticode', "config=$config", "thumbprint=$thumbprint")
+          Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Value "Windows: Authenticode signing with certificate $thumbprint, timestamped by $env:TIMESTAMP_URL."
+
       - name: Build native installers through the existing Tauri entry point
         env:
           TARGET: ${{ matrix.target }}
           RUST_TARGETS: ${{ matrix.targets }}
           BUNDLES: ${{ matrix.bundles }}
           APPIMAGE_EXTRACT_AND_RUN: '1'
-          APPLE_SIGNING_IDENTITY: ${{ runner.os == 'macOS' && '-' || '' }}
+          # A certificate hash (Developer ID) or '-' (ad-hoc) on macOS; empty elsewhere.
+          APPLE_SIGNING_IDENTITY: ${{ steps.apple.outputs.identity }}
+          SIGNING_CONFIG: ${{ steps.windows.outputs.config }}
         run: |
           set -euo pipefail
           read -r -a targets <<< "$RUST_TARGETS"
           rustup target add "${targets[@]}"
-          # Tauri invokes beforeBuildCommand; do not build the frontend twice.
-          npm run tauri -- build --ci --target "$TARGET" --bundles "$BUNDLES" -- --locked
+          # Unset rather than empty: Tauri would try to sign with an empty identity.
+          [[ -n "${APPLE_SIGNING_IDENTITY:-}" ]] || unset APPLE_SIGNING_IDENTITY
+          config=()
+          [[ -z "${SIGNING_CONFIG:-}" ]] || config=(--config "$SIGNING_CONFIG")
+          # Tauri invokes beforeBuildCommand; do not build the frontend twice. Notarization is
+          # left to the next step, which submits the disk image once for the app inside it too.
+          npm run tauri -- build --ci --target "$TARGET" --bundles "$BUNDLES" ${config[@]+"${config[@]}"} -- --locked
+
+      - name: Notarize and staple the disk image and the application
+        if: steps.apple.outputs.mode == 'developer-id'
+        env:
+          TARGET: ${{ matrix.target }}
+          APPLE_SIGNING_IDENTITY: ${{ steps.apple.outputs.identity }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_PRIVATE_KEY: ${{ secrets.APPLE_API_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          bundle="src-tauri/target/$TARGET/release/bundle"
+          apps=("$bundle"/macos/*.app)
+          images=("$bundle"/dmg/*.dmg)
+          if (( ${#apps[@]} != 1 || ${#images[@]} != 1 )) || [[ ! -d "${apps[0]}" || ! -f "${images[0]}" ]]; then
+            echo '::error::Expected exactly one application bundle and one disk image.'
+            exit 1
+          fi
+          app=${apps[0]} image=${images[0]}
+          codesign --verify --deep --strict --verbose=2 "$app"
+          # Gatekeeper checks the disk image's own signature before it mounts it.
+          authority=$(codesign --display --verbose=2 "$image" 2>&1 || true)
+          if [[ "$authority" != *'Authority=Developer ID Application:'* ]]; then
+            codesign --force --sign "$APPLE_SIGNING_IDENTITY" --timestamp "$image"
+          fi
+          key_directory="$RUNNER_TEMP/iptv-notary"
+          trap 'rm -rf "$key_directory"' EXIT
+          if [[ -n "${APPLE_API_KEY:-}" ]]; then
+            if [[ ! "$APPLE_API_KEY" =~ ^[A-Z0-9]{10}$ ]]; then
+              echo '::error::APPLE_API_KEY must be the ten-character App Store Connect key ID.'
+              exit 1
+            fi
+            mkdir -m 700 "$key_directory"
+            key_file="$key_directory/AuthKey_$APPLE_API_KEY.p8"
+            # The .p8 contents as they are, or base64-encoded.
+            if [[ "$APPLE_API_PRIVATE_KEY" == *'BEGIN PRIVATE KEY'* ]]; then
+              printf '%s\n' "$APPLE_API_PRIVATE_KEY" > "$key_file"
+            else
+              printf '%s' "$APPLE_API_PRIVATE_KEY" | tr -d '[:space:]' | base64 --decode > "$key_file"
+            fi
+            if ! grep -q 'BEGIN PRIVATE KEY' "$key_file"; then
+              echo '::error::APPLE_API_PRIVATE_KEY is not an App Store Connect .p8 private key.'
+              exit 1
+            fi
+            auth=(--key "$key_file" --key-id "$APPLE_API_KEY" --issuer "$APPLE_API_ISSUER")
+          else
+            auth=(--apple-id "$APPLE_ID" --password "$APPLE_PASSWORD" --team-id "$APPLE_TEAM_ID")
+          fi
+          # One submission registers tickets for the disk image and every signed file inside it.
+          result=$(xcrun notarytool submit "$image" "${auth[@]}" --wait --timeout 1h --output-format json) || true
+          parsed=$(python3 -c 'import json, sys
+          try:
+              data = json.loads(sys.stdin.read())
+          except ValueError:
+              data = {}
+          print(data.get("status", ""), data.get("id", ""))' <<< "$result") || parsed=''
+          read -r status submission <<< "$parsed" || true
+          if [[ "${status:-}" != Accepted ]]; then
+            echo "::error::Notarization ended with status '${status:-unknown}'."
+            if [[ -n "${submission:-}" ]]; then xcrun notarytool log "$submission" "${auth[@]}" || true; fi
+            exit 1
+          fi
+          xcrun stapler staple "$image"
+          xcrun stapler staple "$app"
+          xcrun stapler validate "$image"
+          xcrun stapler validate "$app"
+          spctl --assess --type execute --verbose=4 "$app"
+          spctl --assess --type open --context context:primary-signature --verbose=4 "$image"
+          echo "macOS: disk image and application notarized (submission $submission), stapled and accepted by Gatekeeper." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Verify the Authenticode signatures of the installers
+        if: steps.windows.outputs.mode == 'authenticode'
+        shell: pwsh
+        env:
+          TARGET: ${{ matrix.target }}
+          THUMBPRINT: ${{ steps.windows.outputs.thumbprint }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $bundle = "src-tauri/target/$env:TARGET/release/bundle"
+          $files = @(Get-ChildItem -LiteralPath "$bundle/nsis" -Filter '*.exe') + @(Get-ChildItem -LiteralPath "$bundle/msi" -Filter '*.msi')
+          if ($files.Count -ne 2) { throw "Expected one NSIS installer and one MSI, found $($files.Count) files." }
+          # signtool already failed the build if the timestamp server did not answer.
+          foreach ($file in $files) {
+            $signature = Get-AuthenticodeSignature -LiteralPath $file.FullName
+            if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Thumbprint -ne $env:THUMBPRINT) {
+              throw "$($file.Name): expected a valid signature by the imported certificate; status $($signature.Status)."
+            }
+          }
 
       - name: Collect only the expected release packages
         env:
@@ -298,6 +550,8 @@ jobs:
     name: Build Android / Fire OS ${{ matrix.arch }}
     needs: [prepare, verify]
     runs-on: ubuntu-24.04
+    # Holds the Android keystore secrets; without them the packages are named "unsigned".
+    environment: signing
     timeout-minutes: 90
     strategy:
       fail-fast: false
@@ -314,12 +568,12 @@ jobs:
         with:
           ref: ${{ needs.prepare.outputs.commit }}
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
           package-manager-cache: false
       - name: Install Temurin JDK 21 (the LTS accepted by the generated AGP/Gradle host)
-        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '21'
@@ -479,7 +733,7 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
-      id-token: write
+      id-token: write # keyless Cosign: the OIDC token binds each signature to this workflow and commit
     outputs:
       artifact: ${{ steps.upload.outputs.artifact-id }}
     steps:
@@ -515,7 +769,7 @@ jobs:
                   raise SystemExit(f'Unexpected package count in {directory.name}.')
           PY
       - name: Install the resolved latest stable Cosign with installer verification
-        uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
           cosign-release: ${{ needs.prepare.outputs.cosign }}
       - name: Sign every asset and its checksum manifest; verify exact workflow identity
@@ -544,6 +798,7 @@ jobs:
             printf 'Identity: `%s`\n\n' "$CERTIFICATE_IDENTITY"
             printf 'Issuer: `https://token.actions.githubusercontent.com`\n\n'
             printf 'Every package and SHA256SUMS has a verified Sigstore bundle bound to this workflow and commit.\n'
+            printf 'It is the only signature of the Linux packages and of every package built without platform credentials (see the build jobs above).\n'
             printf 'These signatures do not grant operating-system trust or certify runtime compatibility.\n'
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Retain the signed release set for both trigger types
@@ -563,7 +818,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
-      contents: write
+      contents: write # uploads release assets; no other job can write to the repository
     steps:
       # Only this job can write release assets. It has no OIDC permission,
       # Android secrets, source checkout, or application build commands.
@@ -571,7 +826,7 @@ jobs:
         with:
           artifact-ids: ${{ needs.sign.outputs.artifact }}
           path: release-assets
-      - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
           cosign-release: ${{ needs.prepare.outputs.cosign }}
       - name: Reverify the complete signed release set before upload
