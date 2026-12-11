@@ -415,6 +415,8 @@ The macOS and Windows steps took the documented fallback because no credentials 
 
 A single rejected upload failed the whole release, so the `sign` job now retries each `cosign sign-blob` up to five times with a growing pause (15 to 60 s). It removes a partial bundle between attempts. Every bundle still has to pass the same identity verification, and the job timeout rises from 20 to 30 minutes to cover the pauses. A local test with a stub `cosign` showed the expected behaviour: an always-successful file is signed once, a file that fails twice succeeds on the third attempt, and one that always fails stops after five attempts with no bundle left and a non-zero exit.
 
+A second trial on the retry commit (run 48795389476) built all seven packages. Its signing job made all five attempts on the first file; Rekor answered every one with `502 Server Error`. After Sigstore marked the incident resolved (14:31 UTC), re-running that job signed and verified every package and `SHA256SUMS` on the first attempt. Release `v1.1.1` was then published on the same commit. Its run (48803995576) passed all nine jobs and attached 24 assets: the 11 packages, `SHA256SUMS` and one Sigstore bundle each. The packages were not downloaded or installed here.
+
 ## Defects found by this verification
 
 Running the real toolchain for the first time exposed defects that are now fixed and covered:
