@@ -385,6 +385,22 @@ Release notes and resulting changes:
 
 Not executed: `make build-android-debug` (Tauri, Media3 and the player plugin did not move), the Linux and Windows builds, a run of `releases.yml`, any playback.
 
+## Version 1.1.1 (December 11, 2026)
+
+The version moves from `1.1.0` to `1.1.1` in every pinned place (`package.json` and the root entries of `package-lock.json`, `tauri.conf.json`, the three `Cargo.toml` files and their `Cargo.lock` entries, `pyproject.toml` and its `uv.lock` entry, `AppStatus`, `statusSchema`, the preview status, the bootstrap User-Agent) and in both gates that hard-code it: `scripts/project.mjs verify` and the identity check of `releases.yml`, which now accepts only the tags `1.1.1` or `v1.1.1`. The lockfile entries were rewritten by `npm install --package-lock-only`, `cargo update --workspace --offline` and `uv lock`; no third-party entry moved. Tauri derives the Android `versionCode` (1001001) from it. Release `v1.1.1` contains the new application icon, the dependency and toolchain upgrades, the local CI and the release signing workflow since `v1.1.0`.
+
+| Check | Result |
+| --- | --- |
+| `cargo metadata --locked --offline` | Passed: `Cargo.lock` matches the bumped manifests |
+| `make verify-release` | Passed |
+| `make check` | Passed: 21 unit tests, 31 Rust tests (4 live checks ignored) |
+| `make test-sql test-tools` | Passed: 12 SQLite and 8 build-tool tests |
+| `make lint-python` | Passed: ruff and mypy |
+| `make test-e2e` | 7 browser specifications passed |
+| `make security` | Passed: no leak in 31 commits, trivy, actionlint and zizmor clean |
+
+No signing credentials are configured in the repository or a `signing` environment, so the release packages take the documented fallback: ad-hoc signed macOS without notarization, Windows installers without Authenticode, Android outputs named `unsigned`, and a Sigstore bundle for every package. The packaging, signing and asset upload of `v1.1.1` run in the release workflow on GitHub; their result is shown on the release page and in the workflow run, not here.
+
 ## Defects found by this verification
 
 Running the real toolchain for the first time exposed defects that are now fixed and covered:

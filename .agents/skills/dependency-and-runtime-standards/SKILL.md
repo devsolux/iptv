@@ -36,7 +36,7 @@ anything else.
   Local crates use `path`.
 - `pyproject.toml`: tools in `[dependency-groups] dev` as `name==X.Y.Z`. The suites themselves
   use only the standard library; do not add runtime dependencies for them.
-- The project's own version is `1.1.0` everywhere (`AGENTS.md`, "Fixed identity"). An upgrade
+- The project's own version is `1.1.1` everywhere (`AGENTS.md`, "Fixed identity"). An upgrade
   never changes it.
 - Commit `package-lock.json`, `src-tauri/Cargo.lock` and `uv.lock`. Never hand-edit or fabricate
   a lockfile; regenerate it with the tool that owns it.

@@ -1,6 +1,6 @@
 [package]
 name = "iptv"
-version = "1.1.0"
+version = "1.1.1"
 description = "IPTV desktop and Android application"
 authors = ["Baris Aydin"]
 edition.workspace = true

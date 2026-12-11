@@ -2,7 +2,7 @@
 # The dev group holds the linters; `make lint-python` runs them through uv.
 [project]
 name = "iptv"
-version = "1.1.0"
+version = "1.1.1"
 description = "IPTV test suites: SQLite invariants and build-tool safety"
 requires-python = ">=3.12"
 
