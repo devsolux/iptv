@@ -401,6 +401,20 @@ The version moves from `1.1.0` to `1.1.1` in every pinned place (`package.json` 
 
 No signing credentials are configured in the repository or a `signing` environment, so the release packages take the documented fallback: ad-hoc signed macOS without notarization, Windows installers without Authenticode, Android outputs named `unsigned`, and a Sigstore bundle for every package. The packaging, signing and asset upload of `v1.1.1` run in the release workflow on GitHub; their result is shown on the release page and in the workflow run, not here.
 
+## Release trial run and signing retry (December 11, 2026)
+
+Before publishing `v1.1.1`, `releases.yml` was dispatched on `main` at the version commit (run 48781880052). It was the first GitHub run of the signing environment steps and the `macos-26` image.
+
+| Attempt | Result |
+| --- | --- |
+| 1 | Identity, verification and the Linux, Windows, macOS and Android armv7 builds passed. Android aarch64 failed: Maven Central answered the Gradle plugin downloads with `429 Too Many Requests`. |
+| 2 (failed jobs) | Android aarch64 passed. Signing failed on the first file: `rekor.sigstore.dev` returned `500 unexpected result from transparency log`. |
+| 3 (failed jobs) | Nine of the twelve files were signed and passed `cosign verify-blob` with the exact workflow identity and commit; the tenth upload got the same 500. |
+
+The macOS and Windows steps took the documented fallback because no credentials are configured: ad-hoc signature without notarization, and no Authenticode. Sigstore's status page reported the cause as an incident in Rekor v1: intermittent upload errors from a storage limit in the log's database, with the advice that a retry may succeed.
+
+A single rejected upload failed the whole release, so the `sign` job now retries each `cosign sign-blob` up to five times with a growing pause (15 to 60 s). It removes a partial bundle between attempts. Every bundle still has to pass the same identity verification, and the job timeout rises from 20 to 30 minutes to cover the pauses. A local test with a stub `cosign` showed the expected behaviour: an always-successful file is signed once, a file that fails twice succeeds on the third attempt, and one that always fails stops after five attempts with no bundle left and a non-zero exit.
+
 ## Defects found by this verification
 
 Running the real toolchain for the first time exposed defects that are now fixed and covered:
