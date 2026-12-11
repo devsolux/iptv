@@ -354,6 +354,37 @@ Environment: macOS on Apple M4, actionlint 1.7.12 with shellcheck 0.12.0, zizmor
 
 Not executed: a run of `releases.yml`, so none of the new steps has run on GitHub-hosted runners; the PowerShell steps (no PowerShell on this host); Developer ID signing, notarization and stapling, and Authenticode signing, because no certificate is available here and none is configured in the repository; the `macos-26` image.
 
+## Dependency refresh (December 11, 2026)
+
+Following the dependency skill, `node_modules/`, `dist/`, `src-tauri/target/`, `src-tauri/gen/`, the generated permission files, `.venv/` and the three lockfiles were removed. `make bootstrap` then resolved every pin from the live registries and regenerated `package-lock.json` and `src-tauri/Cargo.lock` (486 crates); `uv lock` regenerated `uv.lock`. Pins stay exact and the version stays `1.1.0`. Environment: macOS on Apple M4, Rust and Cargo 1.100.1, Node 24.24.0 (`.node-version` 26.15.0 is not installed locally), npm 11.21.3, Python 3.12.16, uv 0.13.14.
+
+| Area | Moved |
+| --- | --- |
+| npm runtime | `@ionic/react` 9.0.15 → 9.1.0, `@tanstack/react-virtual` 3.14.32 → 3.14.34, `hls.js` 1.7.4 → 1.7.5, `react-router` 8.5.3 → 8.5.4 |
+| npm tooling | `@playwright/test` 1.65.2 → 1.66.0 (Chromium 160), `@types/node` 26.6.11 → 26.6.12, `vite` 8.4.1 → 8.4.2 (with `rolldown` 1.3.4 → 1.4.0 in the lockfile) |
+| Crates | `rusqlite` 0.43.0 → 0.44.0 (with `libsqlite3-sys` 0.40 → 0.41, bundled SQLite 3.55.0), `serde` 1.0.229 → 1.0.230, `serde_json` 1.0.154 → 1.0.157, `chrono` 0.4.45 → 0.4.46, `getrandom` 0.4.3 → 0.4.4; 24 further lockfile entries moved by a patch release or, for `cc` and `unicode-segmentation` (both to 1.14), a non-breaking minor, plus `r-efi` 6 → 7 and `sqlite-wasm-rs` 0.6 → 0.7, which only UEFI and wasm targets build |
+| Runtimes and tools | `.node-version` 26.14.0 → 26.15.0 (the current LTS, a security release); `ruff` 0.17.6 → 0.17.7; the release workflow's uv 0.13.13 → 0.13.14; `biome.json` `$schema` 2.6.7 → 2.6.10 through `biome migrate`, matching the installed Biome |
+| Already current | Rust 1.100.1, Media3, Tauri 2.13, mypy 2.4.1, Cosign v3.1.6 and every pinned workflow action |
+
+Release notes and resulting changes:
+
+- rusqlite 0.44 (a breaking `0.x` minor): it refactors `ToSql`, deprecates its `chrono` integration, removes the virtual-table lifetime and bumps the bundled SQLite. The project enables only `bundled`, implements neither `ToSql` nor `FromSql`, uses no virtual tables and passes `chrono` timestamps as `i64`, so the code compiles unchanged with Clippy `-D warnings` and no deprecation warning.
+- Playwright 1.66: its breaking changes cover `locator.waitForFunction()` with async predicates, aria snapshots and the default path of cookies added with a `url`; the specifications use none of them.
+- Ionic 9.1 adds features only. The other moves are patch releases.
+- WebView floor: the bundle rolldown 1.4 builds for `chrome84`/`safari14` contains no logical assignment operator (`??=`, `||=`, `&&=`).
+
+| Check | Result |
+| --- | --- |
+| `npx playwright install chromium` | Installed the Chromium build for Playwright 1.66 |
+| `make ci` (fresh `make install`, cold `target/`) | Passed: source policy, typecheck, Biome, 21 unit tests, rustfmt, Clippy `-D warnings`, 31 Rust tests (4 live checks ignored), ruff and mypy, 12 SQLite and 8 build-tool tests, web build, 7 Playwright specifications, macOS arm64 release binary |
+| `make security` | Passed: no leak in 30 commits, no HIGH or CRITICAL trivy finding, actionlint and zizmor clean |
+| `make audit` | Passed: `cargo audit` reports 0 vulnerabilities in 486 crates and the known `chrono` unmaintained warning (RUSTSEC-2026-0543); `npm audit` reports 0 vulnerabilities |
+| `make verify-release` | Passed |
+
+`npm ci` warns that `fsevents` 2.3.3, already in the previous lockfile as an optional dependency of Playwright, has an install script not covered by npm's `allowScripts`; the warning does not fail the install.
+
+Not executed: `make build-android-debug` (Tauri, Media3 and the player plugin did not move), the Linux and Windows builds, a run of `releases.yml`, any playback.
+
 ## Defects found by this verification
 
 Running the real toolchain for the first time exposed defects that are now fixed and covered:
