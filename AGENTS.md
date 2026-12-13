@@ -19,7 +19,7 @@ routing and D-pad focus. Media bytes never cross JSON IPC; the UI only receives 
 | `scripts/` | `project.mjs` (verify/clean/doctor), `bootstrap.mjs` (dependency upgrades), `android-configure.mjs`, `icons.mjs` (rebuilds every icon) |
 | `tests/` | `unit/` (Node), `e2e/` (Playwright), `sql/` and `tools/` (Python `unittest`) |
 | `docs/` | Architecture, security, compatibility, building, verification record |
-| `.agents/skills/` | Agent skills; `dependency-and-runtime-standards` holds the version and upgrade rules |
+| `.agents/skills/` | Agent skills, the one copy every client uses; `.claude/skills/` only links to them (see Conventions) |
 
 ## Fixed identity: do not change
 
@@ -56,7 +56,7 @@ routing and D-pad focus. Media bytes never cross JSON IPC; the UI only receives 
   belongs on every commit or push, into `.pre-commit-config.yaml`.
 - Keep the release workflow hardened: top-level `permissions: contents: read`, write permissions
   only on the job that needs them, every action pinned to a full commit SHA, one concurrency
-  group. Run `make security` (actionlint and zizmor among them) after editing it.
+  group.
 - Signing secrets (Apple, Windows, Android) are read only by the build jobs that run in the
   `signing` environment; each set is all-or-nothing, and an empty set falls back to the
   unsigned or ad-hoc package. Keyless Cosign signs every package in every run and is never
@@ -85,18 +85,27 @@ make hooks        # install the pre-commit and pre-push gates (pre-commit)
 make lint-python  # ruff and mypy on tests/ through uv (pinned in pyproject.toml / uv.lock)
 ```
 
-Every build and test target has an npm/cargo equivalent (see `docs/BUILDING.md`). Before committing run
-`make check` and `make test-sql test-tools`; add `make test-e2e` when UI behavior changes.
+Every build and test target has an npm/cargo equivalent (see `docs/BUILDING.md`). Before committing,
+and before reporting work as done, run `make check` and `make test-sql test-tools`, plus the checks
+for what changed:
+
+- UI behavior: `make test-e2e`.
+- `src-tauri/plugins/player/android`: the plugin Gradle compile (Testing notes).
+- `relay.rs` `dispatch`: the `live_relay` checks (Testing notes).
+- `.github/workflows/` or `.pre-commit-config.yaml`: `make security` (actionlint and zizmor among
+  them).
 
 ## Conventions
 
 - TypeScript is strict (`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`). Biome formats
   with 2 spaces, single quotes, 100 columns. Rust is edition 2024, default rustfmt, clippy with
   `-D warnings`. Keep comments sparse and about *why*.
-- Dependencies are exact versions only (`.npmrc` has `save-exact`); ranges or `latest` fail
-  `make verify-release`. Upgrades are a deliberate `make bootstrap` run (it moves **every** dependency
-  to latest); review API changes and commit `package-lock.json`, `src-tauri/Cargo.lock` and
-  `uv.lock` with their manifests. The full rules are in the dependency skill (next section).
+- Skills follow the [Agent Skills specification](https://agentskills.io/specification) and live
+  only in `.agents/skills/<name>/SKILL.md`, where Codex finds them; `name` equals the directory
+  name, and the frontmatter keeps to the specification's fields so every client reads the same
+  skill. Claude Code loads skills only from `.claude/skills/`, so each skill gets a relative
+  directory symlink there: `ln -s ../../.agents/skills/<name> .claude/skills/<name>`. Never copy
+  a skill into a second location.
 - Suppress a lint rule only with a `biome-ignore` comment that states the reason.
 - `public/flags/*.svg` are vendored third-party assets: keep them byte-identical. Asset rights are
   recorded in `public/ASSET_PROVENANCE.txt`; the MIT license covers the source code.
@@ -106,22 +115,20 @@ Every build and test target has an npm/cargo equivalent (see `docs/BUILDING.md`)
 
 ## Dependency and runtime standards
 
-Read [`.agents/skills/dependency-and-runtime-standards/SKILL.md`](.agents/skills/dependency-and-runtime-standards/SKILL.md)
-before touching a manifest, lockfile, toolchain or runtime version file. In short:
+Before touching a manifest, lockfile, toolchain or runtime version file, follow the
+`dependency-and-runtime-standards` skill
+([SKILL.md](.agents/skills/dependency-and-runtime-standards/SKILL.md)): where each pin lives, the
+upgrade workflow and how to verify and record it. Every change keeps these rules:
 
-- Baselines: Rust 1.100.1+ with edition 2024 (`rust-version` and `edition` in
-  `[workspace.package]`, the exact toolchain in `rust-toolchain.toml`), Node.js `>=24.0.0` with
-  `.node-version` on the latest LTS, Python `>=3.12` (`pyproject.toml`, `.python-version`). No
-  shims or polyfills for older runtimes; the Chromium 84 WebView target is a device floor.
-- Exact pins everywhere (`"X.Y.Z"` in npm, `"=X.Y.Z"` in `[workspace.dependencies]`, `==` for the
-  Python dev tools); this overrides generic caret or range conventions. The project version stays
-  `1.1.1`.
-- Upgrades resolve versions from the live registries (`make bootstrap`, PyPI, nodejs.org), read
-  the release notes of every breaking bump and migrate without deprecated calls, prefer Node's
-  built-in APIs over helper packages, keep `[workspace.lints.cargo] unused_dependencies` clean
-  and never hard-code Cargo's internal `target/` layout.
-- Verify from a fresh install with `make ci`, `make security` and `make audit`, and record the
-  results in `docs/VERIFICATION.md`.
+- Runtime floors: Rust 1.100.1 with edition 2024, Node.js 24, Python 3.12. Code may use what they
+  provide; no shims or polyfills for older runtimes. The Chromium 84 WebView target
+  (invariant 21) is a device floor, not a runtime floor.
+- Exact versions only: `"X.Y.Z"` in npm (`.npmrc` sets `save-exact`), `"=X.Y.Z"` in
+  `[workspace.dependencies]`, `==` for the Python dev tools. Ranges or `latest` fail
+  `make verify-release`; this overrides generic caret or range conventions.
+- Upgrades are a deliberate `make bootstrap` run that moves every dependency. `package-lock.json`,
+  `src-tauri/Cargo.lock` and `uv.lock` are committed with their manifests and regenerated only by
+  the tool that owns them.
 
 ## Invariants that are easy to break
 
@@ -209,7 +216,9 @@ before touching a manifest, lockfile, toolchain or runtime version file. In shor
   in the `#[cfg(test)]` module of `relay.rs`.
 - The network policy blocks loopback, so the relay cannot be tested against a local upstream.
   Live checks are `#[ignore]`d: `cargo test -p iptv-core --test core -- --ignored --nocapture
-  live_relay` (run from `src-tauri/`; macOS has no `timeout` command, so do not wrap it).
+  live_relay` (run from `src-tauri/`, without a `timeout` wrapper).
+- macOS has no `timeout` command, and its default shell, zsh, has no `PIPESTATUS`. Capture an exit
+  code with `$?` right after the command, not through a pipe.
 - E2E specs run against the `dev:web` preview, not the native app.
 - The Android plugin (`src-tauri/plugins/player/android`) is not covered by `make check`; change it
   conservatively. No hosted job builds it before a release, so build a debug aarch64 APK locally

@@ -1,12 +1,12 @@
 ---
 name: dependency-and-runtime-standards
-description: Runtime baselines, version pinning and the upgrade workflow for IPTV's Rust, Node.js and Python code. Read before adding, removing or upgrading a dependency, changing a toolchain or runtime version file, or editing Cargo.toml, package.json, pyproject.toml or a lockfile.
+description: Runtime floors, exact version pins and the dependency upgrade workflow for IPTV's Rust, Node.js and Python code, including how to verify and record an upgrade. Use before adding, removing or upgrading a dependency (for example when asked to bring the project up to date or to run make bootstrap), changing rust-toolchain.toml, .node-version or .python-version, updating the release workflow's pinned actions or tools, or editing Cargo.toml, package.json, pyproject.toml, package-lock.json, Cargo.lock or uv.lock. Not for the application's own version, which AGENTS.md fixes.
 ---
 
 # Dependency and runtime standards
 
-These rules are permanent. A change that weakens one updates this skill and `AGENTS.md` in the
-same commit, with the reason.
+These rules are permanent. A change that weakens one updates this skill, and `AGENTS.md` where it
+states the same rule, in the same commit, with the reason.
 
 ## Runtime baselines
 
@@ -36,8 +36,8 @@ anything else.
   Local crates use `path`.
 - `pyproject.toml`: tools in `[dependency-groups] dev` as `name==X.Y.Z`. The suites themselves
   use only the standard library; do not add runtime dependencies for them.
-- The project's own version is `1.1.1` everywhere (`AGENTS.md`, "Fixed identity"). An upgrade
-  never changes it.
+- The project's own version is fixed (`AGENTS.md`, "Fixed identity"). An upgrade never changes
+  it.
 - Commit `package-lock.json`, `src-tauri/Cargo.lock` and `uv.lock`. Never hand-edit or fabricate
   a lockfile; regenerate it with the tool that owns it.
 
@@ -49,9 +49,13 @@ anything else.
 2. Resolve versions from the live registries, never from memory: `make bootstrap`
    (`scripts/bootstrap.mjs`) queries npm, crates.io, the Rust stable channel and Google Maven,
    rewrites the exact pins, `rust-toolchain.toml` and Media3, then runs `npm install` and
-   `cargo generate-lockfile`. It refuses a non-stable latest tag and a Tauri major other than 2.
-   Python tools: look up PyPI, edit the `==` pins, run `uv lock`. Node LTS: nodejs.org
-   `dist/index.json`.
+   `cargo generate-lockfile`. It refuses a non-stable latest tag and a Tauri major other than 2,
+   and writes the resolved versions to `docs/dependencies-resolved.json`, which is committed with
+   the lockfiles. Python tools: look up PyPI, edit the `==` pins, run `uv lock`. Node LTS:
+   nodejs.org `dist/index.json`. Release workflow: compare each action pin and the `uv` version
+   in `.github/workflows/releases.yml` with the latest release
+   (`gh api repos/<owner>/<repo>/releases/latest`), pin the new release's full commit SHA with its
+   tag as a comment, and run `make security`. Cosign is resolved when the workflow runs.
 3. Read the release notes of every package that moved, at minimum each major bump and each
    `0.x` minor bump (both are breaking under SemVer), and the Tauri minors (they change the
    Android host and Linux system libraries). Migrate to the new APIs; never keep a deprecated
