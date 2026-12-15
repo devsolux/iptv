@@ -6,7 +6,10 @@ CARGO ?= cargo
 PYTHON ?= python$(or $(strip $(shell cat .python-version 2>/dev/null)),3)
 UV ?= uv
 TAURI_MANIFEST := src-tauri/Cargo.toml
-.PHONY: help doctor bootstrap install dev dev-web dev-android android-init icons build build-web build-android build-macos-universal fmt lint typecheck check test test-rust test-sql test-tools test-e2e clean clean-web clean-rust clean-android verify-source verify-release
+.PHONY: help doctor bootstrap install dev dev-web dev-android android-init icons \
+	build build-web build-android build-macos-universal fmt lint typecheck check \
+	test test-rust test-sql test-tools test-e2e clean clean-all clean-web clean-rust \
+	clean-android verify-source verify-release
 
 help:
 	@$(NODE) scripts/project.mjs help
@@ -72,14 +75,8 @@ verify-source:
 	$(NODE) scripts/project.mjs verify
 verify-release:
 	$(NODE) scripts/project.mjs release
-clean:
-	$(NODE) scripts/project.mjs clean
-clean-web:
-	$(NODE) scripts/project.mjs clean-web
-clean-rust:
-	$(NODE) scripts/project.mjs clean-rust
-clean-android:
-	$(NODE) scripts/project.mjs clean-android
+clean clean-all clean-web clean-rust clean-android:
+	$(NODE) scripts/project.mjs $@
 
 # -----------------------------------------------------------------------------
 # Local CI and security gates. GitHub Actions only packages releases (releases.yml);

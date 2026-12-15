@@ -417,6 +417,16 @@ A single rejected upload failed the whole release, so the `sign` job now retries
 
 A second trial on the retry commit (run 48795389476) built all seven packages. Its signing job made all five attempts on the first file; Rekor answered every one with `502 Server Error`. After Sigstore marked the incident resolved (14:31 UTC), re-running that job signed and verified every package and `SHA256SUMS` on the first attempt. Release `v1.1.1` was then published on the same commit. Its run (48803995576) passed all nine jobs and attached 24 assets: the 11 packages, `SHA256SUMS` and one Sigstore bundle each. The packages were not downloaded or installed here.
 
+## Repository cleanup (December 15, 2026)
+
+| Check | Result |
+| --- | --- |
+| `make clean-all` | Passed twice in a temporary fixture. Removed local dependencies and generated output while preserving the lockfile. |
+| `make test-sql test-tools` | Passed all 12 SQLite tests and 10 build-tool tests, including cleanup scope and symlink refusal. |
+| `make check` | Passed with loopback access for the Rust relay tests. Biome reported eight existing CSS specificity warnings. |
+| `UV_NO_CACHE=1 make lint-python` | Passed Ruff and mypy. |
+| `make ci` | Passed, including all seven browser tests and the unbundled macOS build. |
+
 ## Defects found by this verification
 
 Running the real toolchain for the first time exposed defects that are now fixed and covered:

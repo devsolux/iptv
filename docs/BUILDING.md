@@ -63,7 +63,9 @@ Windows users without GNU Make can use `npm run dev`, `npm run bootstrap`, `npm 
 
 `make check` runs source checks, full TypeScript checks, Biome, frontend tests, Rustfmt, Clippy and Rust tests sequentially, even under parallel Make. SQL, tooling (`make test-tools`) and browser suites are separate explicit targets. Install Playwright's Chromium before `make test-e2e` using `npx playwright install chromium` after `npm ci`.
 
-`clean`, `clean-web`, `clean-rust` and `clean-android` use a fixed output allowlist and refuse symlink ancestors. They do not delete lockfiles, source, `node_modules` as a whole, generated native source or the app data directory. Dependency repair/removal is intentionally not hidden inside `clean`.
+`make clean` and its `clean-web`, `clean-rust` and `clean-android` variants remove build outputs and test reports while keeping installed dependencies and the generated Android host.
+
+`make clean-all` also removes `node_modules`, `.venv`, local Python caches, Tauri-generated files including the Android host, and Android plugin build output. Both cleanup levels use a fixed list of repository-local paths and refuse symlinks on those paths. Source files, lockfiles, app data and shared tool caches stay in place. `make install` restores npm dependencies and fetches the locked Rust dependencies, `make lint-python` recreates `.venv` on demand, and `make android-init` regenerates the Android host. Without Make, run `node scripts/project.mjs clean-all`.
 
 ## Local CI and security gates
 
