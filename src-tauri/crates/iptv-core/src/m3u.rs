@@ -160,7 +160,10 @@ fn header(headers: &mut BTreeMap<String, String>, name: &str, value: &str) -> Re
     if value.len() > 4096 || value.chars().any(|c| c == '\r' || c == '\n' || c == '\0') {
         return Err(Error::Invalid("Unsafe provider header."));
     }
-    headers.insert(canonical.to_owned(), value.trim().to_owned());
+    // A blank value names no header; sending it would replace the default agent with nothing.
+    if !value.trim().is_empty() {
+        headers.insert(canonical.to_owned(), value.trim().to_owned());
+    }
     Ok(())
 }
 

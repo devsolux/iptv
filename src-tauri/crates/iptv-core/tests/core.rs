@@ -1791,3 +1791,20 @@ fn concurrent_artwork_writes_never_expose_a_partial_file() {
     let files = std::fs::read_dir(&profile.0).unwrap().count();
     assert_eq!(files, 1, "temporary files are renamed or removed");
 }
+#[test]
+fn blank_provider_headers_keep_the_default_agent() {
+    let input = "#EXTM3U\n#EXTINF:-1,One\n#EXTVLCOPT:http-user-agent=\nhttps://provider.invalid/1|User-Agent=&Referer=https%3A%2F%2Fprovider.invalid%2F\n";
+    let mut headers = vec![];
+    m3u::parse(Cursor::new(input), |entry| {
+        headers.push(entry.stream.headers);
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(
+        headers,
+        [BTreeMap::from([(
+            "referer".to_owned(),
+            "https://provider.invalid/".to_owned()
+        )])]
+    );
+}
