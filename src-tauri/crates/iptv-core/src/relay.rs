@@ -166,12 +166,14 @@ impl Session {
         }
         let mut target = resource.target.clone();
         for (placeholder, value) in resource.placeholders.iter().zip(values) {
+            // Representation IDs are free text; packagers write `video=401000` or `a:1`. Path
+            // and query separators, escapes and further placeholders stay out.
             if value.is_empty()
                 || value.len() > 256
                 || !value
                     .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
-                || value == ".."
+                    .all(|b| b.is_ascii_alphanumeric() || b"._-~=:,+@!*();".contains(&b))
+                || matches!(value, "." | "..")
             {
                 return Err(Error::Policy);
             }
@@ -828,6 +830,47 @@ mod tests {
         let before = registry.entries.len();
         registry.insert("root", "old", "https://host.invalid/old.ts", vec![]);
         assert_eq!(registry.entries.len(), before);
+    }
+
+    #[test]
+    fn templates_accept_representation_ids_that_packagers_write() {
+        let source: SourceInput = serde_json::from_str(
+            r#"{"name":"Fixture","playlistUrl":"https://provider.invalid/list.m3u"}"#,
+        )
+        .unwrap();
+        let policy = NetworkPolicy::new(&source.playlist_url, &source).unwrap();
+        let namespace = Uuid::new_v4();
+        let session = Session {
+            id: namespace.to_string(),
+            namespace,
+            network: MediaNetwork::new(policy, Default::default()),
+            resources: Mutex::default(),
+            cancel: watch::channel(false).0,
+            requests: Arc::new(Semaphore::new(1)),
+            root: String::new(),
+            kind: "dash".into(),
+            parked: Mutex::new(None),
+        };
+        let resolve = |target: &str, values: &str| {
+            let address = session.register("", target, true).unwrap();
+            let token = address.split('/').nth(3).unwrap().to_owned();
+            session.resolve(&token, values).map(|url| url.to_string())
+        };
+        let segment = "https://provider.invalid/live-$RepresentationID$-$Time$.dash";
+        for id in ["video=401000", "audio_eng=128000", "v:1,a+b~c", "720p@50"] {
+            assert_eq!(
+                resolve(segment, &format!("{id}/90000")).unwrap(),
+                format!("https://provider.invalid/live-{id}-90000.dash")
+            );
+        }
+        for id in [
+            "..", ".", "a%2e", "a?b", "a#b", "a\\b", "a b", "$Time$", "a&b",
+        ] {
+            assert!(resolve(segment, &format!("{id}/90000")).is_err(), "{id}");
+        }
+        // A value can never lead the address away from the hosts the source permits.
+        let host = "https://provider.invalid:$Number$/seg.m4s";
+        assert!(session.register("", host, true).is_err());
     }
 
     #[test]
