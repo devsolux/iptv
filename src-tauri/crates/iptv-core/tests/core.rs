@@ -1763,3 +1763,31 @@ fn artwork_reaches_private_addresses_only_on_the_hosts_a_source_names() {
             .is_err()
     );
 }
+#[test]
+fn concurrent_artwork_writes_never_expose_a_partial_file() {
+    use iptv_core::logos;
+    let profile = Profile::new();
+    let path = profile.0.join("logo");
+    let image: Vec<u8> = b"\x89PNG\r\n\x1a\n"
+        .iter()
+        .copied()
+        .chain((0..512 * 1024).map(|i| i as u8))
+        .collect();
+    logos::write_cached(&path, "image/png", &image).unwrap();
+    // Channels that share one logo address download and store it at the same time.
+    std::thread::scope(|scope| {
+        for _ in 0..4 {
+            scope.spawn(|| {
+                for _ in 0..25 {
+                    logos::write_cached(&path, "image/png", &image).unwrap();
+                }
+            });
+        }
+        for _ in 0..400 {
+            let (data, _) = logos::read_cached(&path).unwrap();
+            assert_eq!(data.len(), image.len());
+        }
+    });
+    let files = std::fs::read_dir(&profile.0).unwrap().count();
+    assert_eq!(files, 1, "temporary files are renamed or removed");
+}

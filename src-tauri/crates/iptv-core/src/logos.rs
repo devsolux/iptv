@@ -10,11 +10,12 @@ use futures_util::StreamExt;
 use std::{
     collections::BTreeMap,
     fs,
-    io::Write,
+    io::{self, Write},
     path::Path,
     time::{Duration, SystemTime},
 };
 use url::Url;
+use uuid::Uuid;
 
 pub const MAX_LOGO_BYTES: usize = 1024 * 1024;
 const TYPES: [&str; 6] = [
@@ -97,21 +98,27 @@ pub fn read_cached(path: &Path) -> Option<(Vec<u8>, &'static str)> {
     Some((bytes[newline + 1..].to_vec(), content_type))
 }
 pub fn write_cached(path: &Path, content_type: &str, data: &[u8]) -> Result<()> {
-    let temp = path.with_extension("part");
+    // Channels often share one logo address, so several writers can store the same entry.
+    let temp = path.with_extension(format!("{}.part", Uuid::new_v4()));
+    let stored = write_new(&temp, content_type, data).and_then(|()| fs::rename(&temp, path));
+    if stored.is_err() {
+        let _ = fs::remove_file(&temp);
+    }
+    Ok(stored?)
+}
+fn write_new(path: &Path, content_type: &str, data: &[u8]) -> io::Result<()> {
     let mut options = fs::OpenOptions::new();
-    options.write(true).create(true).truncate(true);
+    options.write(true).create_new(true);
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
         options.mode(0o600);
     }
-    let mut file = options.open(&temp)?;
+    let mut file = options.open(path)?;
     file.write_all(content_type.as_bytes())?;
     file.write_all(b"\n")?;
     file.write_all(data)?;
-    file.sync_all()?;
-    fs::rename(&temp, path)?;
-    Ok(())
+    file.sync_all()
 }
 /// Keeps the newest `keep` entries; older artwork is simply fetched again when needed.
 pub fn prune(directory: &Path, keep: usize) {
