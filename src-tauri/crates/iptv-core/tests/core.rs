@@ -1861,3 +1861,58 @@ fn hls_does_not_advertise_reload_requests_the_relay_cannot_forward() {
     let output = rewrite("CAN-BLOCK-RELOAD=YES");
     assert!(!output.contains("SERVER-CONTROL"), "{output}");
 }
+#[test]
+fn dash_resolves_inherited_segment_addresses_against_each_representation() {
+    let base = Url::parse("https://provider.invalid/live/manifest.mpd").unwrap();
+    let mpd = r#"<MPD><Period><SegmentTemplate timescale="1000"/><AdaptationSet><SegmentTemplate media="seg-$Number$.m4s" initialization="init.mp4"><SegmentTimeline><S t="0" d="4000"/></SegmentTimeline></SegmentTemplate><Representation id="hi" bandwidth="2"><BaseURL>hi/</BaseURL></Representation><Representation id="lo" bandwidth="1"><BaseURL>lo/</BaseURL><SegmentTemplate initialization="start.mp4"/></Representation></AdaptationSet></Period></MPD>"#;
+    let mut calls = vec![];
+    let output = manifest::dash(mpd, &base, |url, template| {
+        if template {
+            calls.push(url.to_owned());
+        }
+        Ok(format!("http://127.0.0.1:123/media/s/{}", calls.len()))
+    })
+    .unwrap();
+    calls.sort();
+    assert_eq!(
+        calls,
+        [
+            "https://provider.invalid/live/hi/init.mp4",
+            "https://provider.invalid/live/hi/seg-$Number$.m4s",
+            "https://provider.invalid/live/lo/seg-$Number$.m4s",
+            "https://provider.invalid/live/lo/start.mp4",
+        ]
+    );
+    // Every representation keeps the inherited timescale and timeline.
+    assert_eq!(output.matches("<SegmentTimeline>").count(), 2, "{output}");
+    assert_eq!(output.matches("timescale=\"1000\"").count(), 2, "{output}");
+    // Without a lower BaseURL the shared template stays where it was.
+    let shared = r#"<MPD><Period><AdaptationSet><SegmentTemplate media="$RepresentationID$/$Number$.m4s"/><Representation id="a"/><Representation id="b"/></AdaptationSet></Period></MPD>"#;
+    let output = manifest::dash(shared, &base, |url, _| Ok(url.to_owned())).unwrap();
+    assert_eq!(output.matches("<SegmentTemplate").count(), 1, "{output}");
+    // A segment list moves down complete, below whatever the representation declares itself.
+    let list = r#"<MPD><Period><AdaptationSet><SegmentList duration="4"><SegmentURL media="1.m4s"/><SegmentURL media="2.m4s"/></SegmentList><Representation id="a"><BaseURL>a/</BaseURL><SegmentList><Initialization sourceURL="init.mp4"/></SegmentList></Representation></AdaptationSet></Period></MPD>"#;
+    let output = manifest::dash(list, &base, |url, _| Ok(url.to_owned())).unwrap();
+    for file in ["init.mp4", "1.m4s", "2.m4s"] {
+        let address = format!("\"https://provider.invalid/live/a/{file}\"");
+        assert!(output.contains(&address), "{output}");
+    }
+    assert_eq!(output.matches("<SegmentList").count(), 1, "{output}");
+    // Copies stay bounded: a long timeline or address times many representations is refused.
+    let many = "<Representation id=\"r\"><BaseURL>r/</BaseURL></Representation>".repeat(300);
+    let timeline = "<S d=\"1\"/>".repeat(9_000);
+    let address = "a".repeat(200 * 1024);
+    for template in [
+        format!(
+            "<SegmentTemplate media=\"$Number$\"><SegmentTimeline>{timeline}</SegmentTimeline></SegmentTemplate>"
+        ),
+        format!("<SegmentTemplate media=\"{address}$Number$\"/>"),
+    ] {
+        let bomb =
+            format!("<MPD><Period><AdaptationSet>{template}{many}</AdaptationSet></Period></MPD>");
+        assert!(matches!(
+            manifest::dash(&bomb, &base, |url, _| Ok(url.to_owned())),
+            Err(iptv_core::error::Error::Limit)
+        ));
+    }
+}

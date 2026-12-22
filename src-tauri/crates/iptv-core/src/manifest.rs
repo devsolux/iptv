@@ -187,6 +187,59 @@ impl Element {
             })
             .collect::<String>()
     }
+    fn elements(&self) -> impl Iterator<Item = &Element> {
+        self.children.iter().filter_map(|c| match c {
+            Child::Element(e) => Some(e),
+            Child::Text(_) => None,
+        })
+    }
+    /// Roughly the memory a copy takes, including the containers around the text.
+    fn size(&self) -> usize {
+        let attributes = self.attributes.iter().map(|(k, v)| 48 + k.len() + v.len());
+        let children = self.children.iter().map(|child| match child {
+            Child::Element(element) => element.size(),
+            Child::Text(text) => 24 + text.len(),
+        });
+        72 + self.name.len() + attributes.sum::<usize>() + children.sum::<usize>()
+    }
+    /// Whether a BaseURL applies at this level or at one below it.
+    fn has_base(&self) -> bool {
+        self.elements()
+            .any(|e| e.local() == "BaseURL" || (is_level(e.local()) && e.has_base()))
+    }
+    /// Takes over a higher level's segment information; what this level declares wins.
+    fn inherit(&mut self, info: &Element, budget: &mut usize) -> Result<()> {
+        *budget = budget.checked_sub(info.size()).ok_or(Error::Limit)?;
+        let own = self.children.iter_mut().find_map(|c| match c {
+            Child::Element(e) if is_segment_info(e.local()) => Some(e),
+            _ => None,
+        });
+        let Some(own) = own else {
+            // Before the next level: players read segment information ahead of what inherits it.
+            let position = self
+                .children
+                .iter()
+                .position(|c| matches!(c, Child::Element(e) if is_level(e.local())))
+                .unwrap_or(self.children.len());
+            self.children.insert(position, Child::Element(info.clone()));
+            return Ok(());
+        };
+        if own.local() != info.local() {
+            return Ok(());
+        }
+        for (name, value) in &info.attributes {
+            if !own.attributes.iter().any(|(k, _)| k == name) {
+                own.attributes.push((name.clone(), value.clone()));
+            }
+        }
+        let missing: Vec<Child> = info
+            .elements()
+            .filter(|child| !own.elements().any(|e| e.local() == child.local()))
+            .map(|child| Child::Element(child.clone()))
+            .collect();
+        own.children.extend(missing);
+        Ok(())
+    }
 }
 
 /// Only bounded playback manifests form a tree; catalogue and XMLTV imports are streaming.
@@ -205,6 +258,7 @@ pub fn dash(
     if root.local() != "MPD" {
         return Err(Error::Invalid("Invalid DASH manifest."));
     }
+    push_down(&mut root, &mut { MAX_COPIED_BYTES })?;
     rewrite(&mut root, base, &mut register)?;
     let mut writer = Writer::new(Vec::with_capacity(input.len() + 1024));
     write_xml(&root, &mut writer)?;
@@ -284,6 +338,49 @@ fn parse_xml(input: &str) -> Result<Element> {
         return Err(Error::Unsupported);
     }
     root.ok_or(Error::Unsupported)
+}
+/// Memory `push_down` may add to one manifest; a long timeline or address times many
+/// representations must not grow a bounded document without limit.
+const MAX_COPIED_BYTES: usize = 32 * 1024 * 1024;
+fn is_segment_info(name: &str) -> bool {
+    matches!(name, "SegmentTemplate" | "SegmentList" | "SegmentBase")
+}
+fn is_level(name: &str) -> bool {
+    matches!(name, "Period" | "AdaptationSet" | "Representation")
+}
+/// Representations inherit segment information, whose addresses resolve against the BaseURL of
+/// the representation that uses them. Rewriting makes those addresses absolute, so the
+/// information first moves down to the levels below which another BaseURL applies.
+fn push_down(element: &mut Element, budget: &mut usize) -> Result<()> {
+    let rebased = is_level(element.local())
+        && element
+            .elements()
+            .any(|child| is_level(child.local()) && child.has_base());
+    if rebased {
+        let (info, rest) = std::mem::take(&mut element.children)
+            .into_iter()
+            .partition::<Vec<_>, _>(
+                |child| matches!(child, Child::Element(e) if is_segment_info(e.local())),
+            );
+        element.children = rest;
+        for child in &mut element.children {
+            if let Child::Element(level) = child
+                && is_level(level.local())
+            {
+                for inherited in &info {
+                    if let Child::Element(inherited) = inherited {
+                        level.inherit(inherited, budget)?;
+                    }
+                }
+            }
+        }
+    }
+    for child in &mut element.children {
+        if let Child::Element(child) = child {
+            push_down(child, budget)?;
+        }
+    }
+    Ok(())
 }
 fn rewrite(
     element: &mut Element,
