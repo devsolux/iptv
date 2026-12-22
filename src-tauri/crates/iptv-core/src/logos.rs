@@ -6,7 +6,8 @@ use crate::{
     models::SourceInput,
     network::{MediaNetwork, NetworkPolicy},
 };
-use futures_util::StreamExt;
+use axum::body::Bytes;
+use futures_util::{Stream, StreamExt};
 use std::{
     collections::BTreeMap,
     fs,
@@ -18,6 +19,9 @@ use url::Url;
 use uuid::Uuid;
 
 pub const MAX_LOGO_BYTES: usize = 1024 * 1024;
+/// Bounds the response headers and then the whole body. The client's read timeout restarts with
+/// every byte, so a host that trickles data would otherwise hold a download slot for hours.
+const PHASE_TIMEOUT: Duration = Duration::from_secs(20);
 const TYPES: [&str; 6] = [
     "image/png",
     "image/jpeg",
@@ -59,7 +63,7 @@ pub fn image_type(data: &[u8], _declared: &str) -> Option<&'static str> {
 pub async fn fetch(url: &str, config: &SourceInput) -> Result<(Vec<u8>, &'static str)> {
     let parsed = Url::parse(url).map_err(|_| Error::NotFound)?;
     let network = MediaNetwork::new(NetworkPolicy::images(config), BTreeMap::new());
-    let response = tokio::time::timeout(Duration::from_secs(20), network.get(parsed, None, false))
+    let response = tokio::time::timeout(PHASE_TIMEOUT, network.get(parsed, None, false))
         .await
         .map_err(|_| Error::Network)??;
     if response
@@ -74,17 +78,28 @@ pub async fn fetch(url: &str, config: &SourceInput) -> Result<(Vec<u8>, &'static
         .and_then(|v| v.to_str().ok())
         .unwrap_or_default()
         .to_ascii_lowercase();
-    let mut stream = response.bytes_stream();
-    let mut data = Vec::with_capacity(16 * 1024);
-    while let Some(chunk) = stream.next().await {
-        let chunk = chunk.map_err(|_| Error::Network)?;
-        if data.len() + chunk.len() > MAX_LOGO_BYTES {
-            return Err(Error::Limit);
-        }
-        data.extend_from_slice(&chunk);
-    }
+    let data = collect(response.bytes_stream(), PHASE_TIMEOUT).await?;
     let content_type = image_type(&data, &declared).ok_or(Error::Unsupported)?;
     Ok((data, content_type))
+}
+async fn collect(
+    stream: impl Stream<Item = reqwest::Result<Bytes>>,
+    deadline: Duration,
+) -> Result<Vec<u8>> {
+    tokio::time::timeout(deadline, async {
+        let mut stream = std::pin::pin!(stream);
+        let mut data = Vec::with_capacity(16 * 1024);
+        while let Some(chunk) = stream.next().await {
+            let chunk = chunk.map_err(|_| Error::Network)?;
+            if data.len() + chunk.len() > MAX_LOGO_BYTES {
+                return Err(Error::Limit);
+            }
+            data.extend_from_slice(&chunk);
+        }
+        Ok(data)
+    })
+    .await
+    .map_err(|_| Error::Network)?
 }
 /// Cache entries are `content-type\n` followed by the image bytes.
 pub fn read_cached(path: &Path) -> Option<(Vec<u8>, &'static str)> {
@@ -138,5 +153,33 @@ pub fn prune(directory: &Path, keep: usize) {
     files.sort_by_key(|entry| std::cmp::Reverse(entry.0));
     for (_, path) in files.into_iter().skip(keep) {
         let _ = fs::remove_file(path);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use futures_util::stream;
+
+    #[tokio::test]
+    async fn a_trickling_image_host_cannot_hold_a_download_slot() {
+        let trickle = stream::unfold((), |()| async {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+            Some((Ok(Bytes::from_static(b"x")), ()))
+        });
+        let started = std::time::Instant::now();
+        let result = collect(trickle, Duration::from_millis(100)).await;
+        assert!(matches!(result, Err(Error::Network)));
+        assert!(started.elapsed() < Duration::from_secs(5));
+
+        let image = stream::iter([
+            Ok(Bytes::from_static(b"GIF")),
+            Ok(Bytes::from_static(b"89a")),
+        ]);
+        let data = collect(image, Duration::from_secs(5)).await.unwrap();
+        assert_eq!(data, b"GIF89a");
+        let large = stream::iter([Ok(Bytes::from(vec![0; MAX_LOGO_BYTES + 1]))]);
+        let result = collect(large, Duration::from_secs(5)).await;
+        assert!(matches!(result, Err(Error::Limit)));
     }
 }
