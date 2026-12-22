@@ -1808,3 +1808,36 @@ fn blank_provider_headers_keep_the_default_agent() {
         )])]
     );
 }
+#[test]
+fn hls_drops_metadata_tags_with_rejected_addresses_but_never_keys_or_maps() {
+    let base = Url::parse("https://provider.invalid/live/list.m3u8").unwrap();
+    let playlist =
+        |tag: &str| format!("#EXTM3U\n#EXT-X-TARGETDURATION:4\n{tag}\n#EXTINF:4,\n1.ts\n");
+    // Advertising metadata and vendor tags name hosts outside the source; players skip them.
+    for tag in [
+        "#EXT-X-DATERANGE:ID=\"ad\",CLASS=\"com.apple.hls.interstitial\",START-DATE=\"2026-12-22T10:00:00Z\",X-ASSET-URI=\"https://ads.invalid/ad.m3u8\"",
+        "#EXT-X-VENDOR-BEACON:URI=\"https://ads.invalid/beacon\"",
+    ] {
+        let mut resources = vec![];
+        let output = manifest::hls(&playlist(tag), &base, |url| {
+            provider_only(&mut resources, url)
+        })
+        .unwrap();
+        assert!(!output.contains("ads.invalid"), "{output}");
+        assert!(output.contains("#EXT-X-TARGETDURATION:4"));
+        assert_eq!(resources, ["https://provider.invalid/live/1.ts"]);
+    }
+    for tag in [
+        "#EXT-X-KEY:METHOD=AES-128,URI=\"https://ads.invalid/key\"",
+        "#EXT-X-MAP:URI=\"https://ads.invalid/init.mp4\"",
+        "#EXT-X-PART:DURATION=1,URI=\"https://ads.invalid/part.m4s\"",
+    ] {
+        assert!(
+            matches!(
+                manifest::hls(&playlist(tag), &base, |url| provider_only(&mut vec![], url)),
+                Err(iptv_core::error::Error::Policy)
+            ),
+            "{tag}"
+        );
+    }
+}

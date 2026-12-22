@@ -8,9 +8,10 @@ use quick_xml::{
 };
 use url::Url;
 
-/// Rewrites every URI in an HLS playlist to a session resource. In a multivariant playlist a
-/// variant, rendition or hint whose address the source policy rejects is left out instead of
-/// failing the whole stream; the playlist fails only when no variant remains.
+/// Rewrites every URI in an HLS playlist to a session resource. A variant, rendition, hint or
+/// metadata tag whose address the source policy rejects is left out instead of failing the whole
+/// stream; a multivariant playlist fails only when no variant remains, a media playlist when a
+/// segment, part, key or map is rejected.
 pub fn hls(
     input: &str,
     base: &Url,
@@ -39,7 +40,7 @@ pub fn hls(
         if line.starts_with('#') {
             let rewritten = match tag(line, base, &mut register) {
                 Ok(rewritten) => rewritten,
-                Err(error) if optional(line) && droppable(&error) => continue,
+                Err(error) if !required(line) && droppable(&error) => continue,
                 Err(error) => return Err(error),
             };
             if line.starts_with("#EXT-X-STREAM-INF:") {
@@ -105,20 +106,12 @@ fn tag(
     out.push_str(tail);
     Ok(out)
 }
-/// Tags a player can do without: alternatives, hints and session metadata.
-fn optional(line: &str) -> bool {
-    [
-        "#EXT-X-MEDIA:",
-        "#EXT-X-I-FRAME-STREAM-INF:",
-        "#EXT-X-IMAGE-STREAM-INF:",
-        "#EXT-X-SESSION-DATA:",
-        "#EXT-X-SESSION-KEY:",
-        "#EXT-X-CONTENT-STEERING:",
-        "#EXT-X-RENDITION-REPORT:",
-        "#EXT-X-PRELOAD-HINT:",
-    ]
-    .iter()
-    .any(|prefix| line.starts_with(prefix))
+/// Tags whose resource the media needs. A player can do without every other address:
+/// alternatives, hints, session and advertising metadata, and tags it does not know.
+fn required(line: &str) -> bool {
+    ["#EXT-X-KEY:", "#EXT-X-MAP:", "#EXT-X-PART:"]
+        .iter()
+        .any(|prefix| line.starts_with(prefix))
 }
 /// Address rejections, as opposed to limits or storage failures that must surface.
 fn droppable(error: &Error) -> bool {
