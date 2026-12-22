@@ -1672,3 +1672,36 @@ fn xmltv_timestamps_accept_the_documented_forms_only() {
         assert!(xmltv::timestamp(value).is_err(), "{value}");
     }
 }
+#[test]
+fn catalogue_writes_wait_for_an_import_batch_instead_of_failing() {
+    let profile = Profile::new();
+    let db = Database::open(profile.0.join("catalogue.db")).unwrap();
+    let vault = Vault::new(profile.0.join("vault"));
+    vault.initialize().unwrap();
+    let source = db.save_source(&source(), &vault).unwrap();
+    let mut import = db.importer(&source, &vault).unwrap();
+    import
+        .channel(channel("https://provider.invalid/a"))
+        .unwrap();
+    import.activate().unwrap();
+    let id = db.channels(&query()).unwrap().items[0].id.clone();
+    // Another connection is inside one of the short write transactions of an import.
+    let during_batch = |write: &dyn Fn() -> iptv_core::error::Result<()>| {
+        let batch = db.connect().unwrap();
+        batch
+            .execute_batch(
+                "BEGIN IMMEDIATE; UPDATE app_meta SET value=value+1 WHERE key='revision';",
+            )
+            .unwrap();
+        let commit = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            batch.execute_batch("COMMIT").unwrap();
+        });
+        let result = write();
+        commit.join().unwrap();
+        result
+    };
+    during_batch(&|| db.favorite(&id, true)).unwrap();
+    during_batch(&|| db.mapping(&id, None, None)).unwrap();
+    assert!(db.channels(&query()).unwrap().items[0].favorite);
+}

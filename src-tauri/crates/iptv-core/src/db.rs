@@ -69,7 +69,7 @@ impl Database {
     pub fn save_source(&self, input: &SourceInput, vault: &Vault) -> Result<String> {
         crate::network::validate_source(input)?;
         let mut connection = self.connect()?;
-        let tx = connection.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let tx = write(&mut connection)?;
         let count: i64 = tx.query_row("SELECT COUNT(*) FROM sources", [], |r| r.get(0))?;
         if count >= 32 {
             return Err(Error::Limit);
@@ -121,7 +121,7 @@ impl Database {
     /// profile still holds records sealed under the former passphrase, which no longer exists.
     pub fn reset_sources(&self) -> Result<()> {
         let mut connection = self.connect()?;
-        let tx = connection.transaction()?;
+        let tx = write(&mut connection)?;
         tx.execute("DELETE FROM favorites", [])?;
         tx.execute("DELETE FROM epg_overrides", [])?;
         tx.execute("DELETE FROM sources", [])?;
@@ -132,7 +132,7 @@ impl Database {
     pub fn remove_source(&self, id: &str) -> Result<()> {
         valid_id(id)?;
         let mut connection = self.connect()?;
-        let tx = connection.transaction()?;
+        let tx = write(&mut connection)?;
         tx.execute("DELETE FROM favorites WHERE channel_id IN (SELECT id FROM channel_entries WHERE source_id=?1)", [id])?;
         tx.execute("DELETE FROM epg_overrides WHERE channel_id IN (SELECT id FROM channel_entries WHERE source_id=?1)", [id])?;
         if tx.execute("DELETE FROM sources WHERE id=?1", [id])? == 0 {
@@ -357,7 +357,7 @@ impl Database {
     pub fn favorite(&self, id: &str, enabled: bool) -> Result<()> {
         valid_id(id)?;
         let mut connection = self.connect()?;
-        let tx = connection.transaction()?;
+        let tx = write(&mut connection)?;
         if !tx.query_row("SELECT EXISTS(SELECT 1 FROM channel_entries c JOIN sources s ON s.active_generation=c.generation WHERE c.id=?1)", [id], |r| r.get::<_,bool>(0))? { return Err(Error::NotFound); }
         if enabled {
             tx.execute("INSERT OR IGNORE INTO favorites VALUES(?1)", [id])?;
@@ -371,7 +371,7 @@ impl Database {
     pub fn mapping(&self, id: &str, feed_id: Option<&str>, epg_id: Option<&str>) -> Result<()> {
         valid_id(id)?;
         let mut connection = self.connect()?;
-        let tx = connection.transaction()?;
+        let tx = write(&mut connection)?;
         let generation: String = tx.query_row("SELECT c.generation FROM channel_entries c JOIN sources s ON s.active_generation=c.generation WHERE c.id=?1",[id],|r|r.get(0)).optional()?.ok_or(Error::NotFound)?;
         match (feed_id, epg_id) {
             (Some(feed), Some(epg)) => {
@@ -475,6 +475,11 @@ pub fn valid_id(id: &str) -> Result<()> {
         .map(|_| ())
         .map_err(|_| Error::Invalid("Invalid identifier."))
 }
+/// A transaction that will write. It takes the write lock at the start, where SQLite waits for
+/// the busy timeout; a transaction that reads first fails at once if an import is writing.
+fn write(connection: &mut Connection) -> Result<rusqlite::Transaction<'_>> {
+    Ok(connection.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?)
+}
 fn revision(c: &Connection) -> Result<i64> {
     Ok(
         c.query_row("SELECT value FROM app_meta WHERE key='revision'", [], |r| {
@@ -533,9 +538,7 @@ impl Import<'_> {
             return Ok(());
         }
         let rows = std::mem::take(&mut self.pending);
-        let tx = self
-            .connection
-            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let tx = write(&mut self.connection)?;
         for row in rows {
             match row {
                 Row::Channel(channel) => {
@@ -562,9 +565,7 @@ impl Import<'_> {
     }
     pub fn activate(mut self) -> Result<()> {
         self.flush()?;
-        let tx = self
-            .connection
-            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let tx = write(&mut self.connection)?;
         match_epg(&tx, &self.generation)?;
         tx.execute(
             "UPDATE sources SET active_generation=?1,updated_at=?2 WHERE id=?3",

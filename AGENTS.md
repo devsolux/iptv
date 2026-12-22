@@ -151,6 +151,8 @@ upgrade workflow and how to verify and record it. Every change keeps these rules
    and the `match_epg` statements from `db.rs` source, so keep them as single string literals.
 6. **Imports.** `Import` queues rows and writes 256-row batches in short transactions. Never hold a
    SQLite write transaction while the parser waits on the network: concurrent favorites fail.
+   Every transaction that writes starts through `write()` in `db.rs` (`BEGIN IMMEDIATE`): one that
+   reads first cannot wait for an import's batch and fails at once.
 7. **Cancellation.** `LimitedRead` must never report `io::ErrorKind::Interrupted`; std and quick-xml
    retry that kind, so a cancelled import would spin forever and keep the single import permit.
 8. **quick-xml 0.43.** Names and content are `str`: use `normalized_value(XmlVersion::Implicit1_0)` and
