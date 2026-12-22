@@ -37,6 +37,10 @@ pub fn hls(
         if line.starts_with("#EXT-X-KEY:") || line.starts_with("#EXT-X-SESSION-KEY:") {
             check_key(line)?;
         }
+        if let Some(attributes) = line.strip_prefix("#EXT-X-SERVER-CONTROL:") {
+            out.push_str(&server_control(attributes));
+            continue;
+        }
         if line.starts_with('#') {
             let rewritten = match tag(line, base, &mut register) {
                 Ok(rewritten) => rewritten,
@@ -105,6 +109,20 @@ fn tag(
     }
     out.push_str(tail);
     Ok(out)
+}
+/// Keeps only the live-edge distances. Blocking reloads and delta updates are requested with
+/// `_HLS_*` query parameters, which the relay does not forward; a player that believes in them
+/// polls the provider several times per second.
+fn server_control(attributes: &str) -> String {
+    let kept: Vec<&str> = attributes
+        .split(',')
+        .map(str::trim)
+        .filter(|a| a.starts_with("HOLD-BACK=") || a.starts_with("PART-HOLD-BACK="))
+        .collect();
+    if kept.is_empty() {
+        return String::new();
+    }
+    format!("#EXT-X-SERVER-CONTROL:{}\n", kept.join(","))
 }
 /// Tags whose resource the media needs. A player can do without every other address:
 /// alternatives, hints, session and advertising metadata, and tags it does not know.

@@ -1841,3 +1841,23 @@ fn hls_drops_metadata_tags_with_rejected_addresses_but_never_keys_or_maps() {
         );
     }
 }
+#[test]
+fn hls_does_not_advertise_reload_requests_the_relay_cannot_forward() {
+    let base = Url::parse("https://provider.invalid/live/list.m3u8").unwrap();
+    let rewrite = |control: &str| {
+        let input = format!(
+            "#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXT-X-SERVER-CONTROL:{control}\n#EXT-X-PART-INF:PART-TARGET=1.0\n#EXTINF:4,\n1.ts\n#EXT-X-PART:DURATION=1,URI=\"2.1.ts\"\n"
+        );
+        manifest::hls(&input, &base, |url| Ok(url.to_owned())).unwrap()
+    };
+    let output = rewrite(
+        "CAN-BLOCK-RELOAD=YES,CAN-SKIP-UNTIL=24.0,CAN-SKIP-DATERANGES=YES,HOLD-BACK=12.0,PART-HOLD-BACK=3.0",
+    );
+    assert!(
+        output.contains("#EXT-X-SERVER-CONTROL:HOLD-BACK=12.0,PART-HOLD-BACK=3.0\n"),
+        "{output}"
+    );
+    assert!(output.contains("#EXT-X-PART:DURATION=1,"));
+    let output = rewrite("CAN-BLOCK-RELOAD=YES");
+    assert!(!output.contains("SERVER-CONTROL"), "{output}");
+}

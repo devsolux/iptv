@@ -198,9 +198,11 @@ upgrade workflow and how to verify and record it. Every change keeps these rules
 19. **Manifests.** `manifest::hls` drops variants and tags whose address the policy rejects
     (renditions, hints, session data, `EXT-X-DATERANGE` advertising, unknown tags) and fails when
     no variant remains; segments, parts, keys and maps (`required`) are never skipped. Keys pass
-    only for `METHOD` NONE, AES-128 or SAMPLE-AES with the `identity` key format. DASH `UTCTiming`
-    HTTP sources are relayed under the source policy and the upstream `Date` header stays
-    forwarded and CORS-exposed: without a clock source dash.js stops every live DASH stream.
+    only for `METHOD` NONE, AES-128 or SAMPLE-AES with the `identity` key format.
+    `EXT-X-SERVER-CONTROL` keeps only its hold-back distances, because the relay does not forward
+    `_HLS_*` reload parameters. DASH `UTCTiming` HTTP sources are relayed under the source policy
+    and the upstream `Date` header stays forwarded and CORS-exposed: without a clock source
+    dash.js stops every live DASH stream.
 20. **Player recovery.** Failure messages and engine error mapping live in `src/lib/playback.ts`
     (dependency-free, unit tested). dash.js clock, subtitle and pruning errors (16, 33, 21) are not
     fatal. A stream that never played fails so `PlayerPage` can try the next variant; one that
