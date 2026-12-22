@@ -14,7 +14,7 @@ use uuid::Uuid;
 use zeroize::Zeroizing;
 
 const CHANNEL_FILTER: &str = "FROM channel_entries c JOIN sources s ON s.id=c.source_id AND s.active_generation=c.generation
-            WHERE (?1='' OR c.name LIKE ?2 ESCAPE '\\') AND (?3 IS NULL OR c.source_id=?3)
+            WHERE (?1='' OR c.normalized_name LIKE ?2 ESCAPE '\\') AND (?3 IS NULL OR c.source_id=?3)
             AND (?4 IS NULL OR EXISTS(SELECT 1 FROM channel_groups g WHERE g.generation=c.generation AND g.channel_id=c.id AND g.name=?4))
             AND (?5=0 OR EXISTS(SELECT 1 FROM favorites f WHERE f.channel_id=c.id)) AND (?6 IS NULL OR EXISTS(SELECT 1 FROM channel_countries cc WHERE cc.generation=c.generation AND cc.channel_id=c.id AND cc.code=?6))";
 
@@ -167,19 +167,12 @@ impl Database {
         if query.revision.is_some_and(|v| v != revision) {
             return Err(Error::Stale);
         }
-        let pattern = format!(
-            "%{}%",
-            query
-                .search
-                .replace('\\', "\\\\")
-                .replace('%', "\\%")
-                .replace('_', "\\_")
-        );
+        let (search, pattern) = search_terms(&query.search);
         let filter = CHANNEL_FILTER;
         let total = tx.query_row(
             &format!("SELECT COUNT(*) {filter}"),
             params![
-                query.search,
+                search,
                 pattern,
                 query.source_id,
                 query.group,
@@ -198,7 +191,7 @@ impl Database {
             let mut statement = tx.prepare(&sql)?;
             let rows = statement.query_map(
                 params![
-                    query.search,
+                    search,
                     pattern,
                     query.source_id,
                     query.group,
@@ -257,14 +250,7 @@ impl Database {
         if query.revision.is_some_and(|r| r != rev) {
             return Err(Error::Stale);
         }
-        let pattern = format!(
-            "%{}%",
-            query
-                .search
-                .replace('\\', "\\\\")
-                .replace('%', "\\%")
-                .replace('_', "\\_")
-        );
+        let (search, pattern) = search_terms(&query.search);
         let sql = format!(
             "WITH ranked AS (SELECT c.id,ROW_NUMBER() OVER(ORDER BY c.name COLLATE NOCASE,c.id)-1 AS position {CHANNEL_FILTER}) SELECT position FROM ranked WHERE id=?7"
         );
@@ -272,7 +258,7 @@ impl Database {
             .query_row(
                 &sql,
                 params![
-                    query.search,
+                    search,
                     pattern,
                     query.source_id,
                     query.group,
@@ -479,6 +465,16 @@ pub fn valid_id(id: &str) -> Result<()> {
 /// the busy timeout; a transaction that reads first fails at once if an import is writing.
 fn write(connection: &mut Connection) -> Result<rusqlite::Transaction<'_>> {
     Ok(connection.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?)
+}
+/// The search text and its literal `LIKE` pattern, folded like `normalized_name`: SQLite's own
+/// `LIKE` ignores case for ASCII letters only.
+fn search_terms(search: &str) -> (String, String) {
+    let search = normalized(search);
+    let literal = search
+        .replace('\\', "\\\\")
+        .replace('%', "\\%")
+        .replace('_', "\\_");
+    (search, format!("%{literal}%"))
 }
 fn revision(c: &Connection) -> Result<i64> {
     Ok(

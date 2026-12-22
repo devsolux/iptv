@@ -1705,3 +1705,36 @@ fn catalogue_writes_wait_for_an_import_batch_instead_of_failing() {
     during_batch(&|| db.mapping(&id, None, None)).unwrap();
     assert!(db.channels(&query()).unwrap().items[0].favorite);
 }
+#[test]
+fn search_ignores_case_beyond_ascii() {
+    let profile = Profile::new();
+    let db = Database::open(profile.0.join("catalogue.db")).unwrap();
+    let vault = Vault::new(profile.0.join("vault"));
+    vault.initialize().unwrap();
+    let source = db.save_source(&source(), &vault).unwrap();
+    let mut import = db.importer(&source, &vault).unwrap();
+    for name in ["ÖZEL Müzik", "Первый канал", "BBC One", "100% Hits"] {
+        let mut entry = channel("https://provider.invalid/a");
+        entry.name = name.into();
+        entry.tvg_id = String::new();
+        import.channel(entry).unwrap();
+    }
+    import.activate().unwrap();
+    let found = |search: &str| -> Vec<String> {
+        let mut query = query();
+        query.search = search.into();
+        let page = db.channels(&query).unwrap();
+        for (index, item) in page.items.iter().enumerate() {
+            let place = db.locate(&query, &item.id).unwrap();
+            assert_eq!(place.index, Some(index as i64));
+        }
+        page.items.into_iter().map(|c| c.name).collect()
+    };
+    assert_eq!(found("özel"), ["ÖZEL Müzik"]);
+    assert_eq!(found("MÜZIK"), ["ÖZEL Müzik"]);
+    assert_eq!(found("ПЕРВЫЙ"), ["Первый канал"]);
+    assert_eq!(found("bbc"), ["BBC One"]);
+    assert_eq!(found("bbc "), ["BBC One"]);
+    assert_eq!(found("%"), ["100% Hits"]);
+    assert_eq!(found("").len(), 4);
+}

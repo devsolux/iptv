@@ -18,7 +18,7 @@ There is no Node publisher, second catalogue database, arbitrary SQL frontend AP
 
 ## Catalogue and imports
 
-M3U is read incrementally with bounded lines and input sizes. TVG identifiers/names, groups, countries, logos, shifts, catch-up attributes and approved provider headers are retained. URL suffixes and EXTVLCOPT headers become stream metadata, not browser route parameters. Playlist URLs use verified TLS and explicit network policy.
+M3U is read incrementally with bounded lines and input sizes. TVG identifiers/names, groups, countries, logos, shifts, catch-up attributes and approved provider headers are retained. URL suffixes and EXTVLCOPT headers become stream metadata, not browser route parameters. Playlist URLs use verified TLS and explicit network policy. Names are also stored in a normalized form (Unicode lower case, single spaces), which identifies channels and answers searches.
 
 Logical channel identity is source-scoped and based on TVG ID/name or normalized name. Stream variants are distinct from logical channels; groups/countries are relationships. A token change can replace a stream variant without replacing the logical channel or favorite. A channel rename or source deletion may change identity; this implementation does not guess cross-source equivalence.
 
