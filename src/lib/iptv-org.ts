@@ -175,8 +175,7 @@ export function officialPlaylists(
 }
 
 export type IptvOrgBuild =
-  | { ok: true; config: IptvOrgConfig; playlistBase: string }
-  | { ok: false; error: string };
+  { ok: true; config: IptvOrgConfig; playlistBase: string } | { ok: false; error: string };
 
 /** Validates the form and produces the IPC contract. Rust re-validates every field. */
 export function buildIptvOrgConfig(values: IptvOrgFormValues): IptvOrgBuild {

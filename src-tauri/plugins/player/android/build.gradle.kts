@@ -23,8 +23,8 @@ dependencies {
     implementation(project(":tauri-android"))
     // tauri-android keeps appcompat as an implementation detail, so the
     // ComponentActivity back-press dispatcher used below needs its own declaration.
-    implementation("androidx.activity:activity:1.13.0")
-    val media3 = "1.11.1"
+    implementation("androidx.activity:activity:1.13.1")
+    val media3 = "1.11.2"
     implementation("androidx.media3:media3-exoplayer:$media3")
     implementation("androidx.media3:media3-exoplayer-hls:$media3")
     implementation("androidx.media3:media3-exoplayer-dash:$media3")

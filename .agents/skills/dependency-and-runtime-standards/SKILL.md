@@ -30,6 +30,11 @@ anything else.
 
 - `package.json`: `"X.Y.Z"` with no operator (`.npmrc` sets `save-exact`). No `^`, `~`, ranges,
   dist-tags or `latest`.
+- `overrides` in `package.json` only lifts a transitive package with a published advisory that no
+  release of its parent fixes yet, as an exact version. `make bootstrap` does not move it: at each
+  upgrade, delete the entry, reinstall and run `npm audit`, and restore it only if the advisory
+  returns. Currently `html-react-parser` 6.1.13, for the `domutils` 3 advisory that reaches
+  `@ionic/react` through `@stencil/react-output-target`; only Stencil's server rendering loads it.
 - `Cargo.toml`: every third-party crate is declared once in `[workspace.dependencies]` as
   `"=X.Y.Z"` (or `{ version = "=X.Y.Z", ... }`); members use `name.workspace = true`. Keep
   `features`, `default-features`, `optional` and `package` keys and their comments as they are.
@@ -48,14 +53,15 @@ anything else.
    is refreshed (`make clean` removes only build outputs).
 2. Resolve versions from the live registries, never from memory: `make bootstrap`
    (`scripts/bootstrap.mjs`) queries npm, crates.io, the Rust stable channel and Google Maven,
-   rewrites the exact pins, `rust-toolchain.toml` and Media3, then runs `npm install` and
-   `cargo generate-lockfile`. It refuses a non-stable latest tag and a Tauri major other than 2,
-   and writes the resolved versions to `docs/dependencies-resolved.json`, which is committed with
-   the lockfiles. Python tools: look up PyPI, edit the `==` pins, run `uv lock`. Node LTS:
-   nodejs.org `dist/index.json`. Release workflow: compare each action pin and the `uv` version
-   in `.github/workflows/releases.yml` with the latest release
-   (`gh api repos/<owner>/<repo>/releases/latest`), pin the new release's full commit SHA with its
-   tag as a comment, and run `make security`. Cosign is resolved when the workflow runs.
+   rewrites the exact pins, `rust-toolchain.toml` and Media3, then runs `npm install` and `cargo
+   generate-lockfile`. It refuses a non-stable latest tag and a Tauri major other than 2, and
+   writes the resolved versions to `docs/dependencies-resolved.json`, which is committed with the
+   lockfiles. AndroidX Activity in the player plugin's `build.gradle.kts`: look up Google Maven.
+   Python tools: look up PyPI, edit the `==` pins, run `uv lock`. Node LTS: nodejs.org
+   `dist/index.json`. Release workflow: compare each action pin and the `uv` version in
+   `.github/workflows/releases.yml` with the latest release (`gh api
+   repos/<owner>/<repo>/releases/latest`), pin the new release's full commit SHA with its tag as a
+   comment, and run `make security`. Cosign is resolved when the workflow runs.
 3. Read the release notes of every package that moved, at minimum each major bump and each
    `0.x` minor bump (both are breaking under SemVer), and the Tauri minors (they change the
    Android host and Linux system libraries). Migrate to the new APIs; never keep a deprecated

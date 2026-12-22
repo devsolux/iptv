@@ -447,6 +447,41 @@ The project was already under the MIT License, but the notice named a year and a
 
 Without `CI=true` the disk image step failed here because the terminal may not control Finder, which only arranges the image window. Not executed: the Linux and Windows packages; their `LICENSE` paths come from Tauri's bundler source. The published `v1.1.1` packages predate this change and do not contain `LICENSE`.
 
+## Dependency upgrade (December 22, 2026)
+
+`make bootstrap` resolved every pin from the live registries and regenerated `package-lock.json` and `src-tauri/Cargo.lock` (467 crates); `uv lock` regenerated `uv.lock`. AndroidX Activity, the Python tools, `.node-version` and the release workflow's uv were compared with their registries by hand, because bootstrap does not cover them. Pins stay exact and the version stays `1.1.1`. Environment: macOS on Apple M4, Rust and Cargo 1.100.1, Node 24.24.0, npm 11.21.3, Python 3.12.16, uv 0.14.0.
+
+| Area | Moved |
+| --- | --- |
+| npm runtime | `@ionic/react` 9.1.0 → 9.1.1, `@tanstack/react-virtual` 3.14.34 → 3.15.4, `react-router` 8.5.4 → 8.5.5, `zustand` 5.1.0 → 5.1.1 |
+| npm tooling | `@biomejs/biome` 2.6.10 → 2.6.12, `@playwright/test` 1.66.0 → 1.66.1, `@tauri-apps/cli` 2.13.0 → 2.13.1, `@types/react` 19.3.3 → 19.3.4, `@vitejs/plugin-react` 6.3.1 → 6.4.0, `typescript` 7.0.2 → 7.1.2, `vite` 8.4.2 → 8.4.5 |
+| npm override | new: `html-react-parser` 6.1.13, see below |
+| Crates | `tauri` 2.13.0 → 2.13.1, `tauri-build` and `tauri-plugin` 2.8.0 → 2.8.1, `tokio` 1.54.1 → 1.55.0, `quick-xml` 0.42.0 → 0.43.0; about 40 further lockfile entries |
+| Android | Media3 1.11.1 → 1.11.2, `androidx.activity` 1.13.0 → 1.13.1 |
+| Runtimes and tools | `.node-version` 26.15.0 → 26.15.1 (the current LTS); `mypy` 2.4.1 → 2.5.0, `ruff` 0.17.7 → 0.17.8; the release workflow's uv 0.13.14 → 0.14.0 |
+| Already current | Rust 1.100.1, every pinned workflow action and Cosign |
+
+Release notes and resulting changes:
+
+- quick-xml 0.43 (a breaking `0.x` minor): the breaks are in serde serialization, `Writer` and a new parameter of `normalize_attribute_value()`, none of which the project calls. The parsers gain a 10 MB entity-expansion limit, an error for recursive entities and the rejection of `&#xFFFE;` and `&#xFFFF;`.
+- tokio 1.55: the `full` feature no longer enables `parking_lot`; the project selects its features one by one.
+- Tauri 2.13.1, Media3 1.11.2 and Ionic 9.1.1 are fixes. TypeScript 7.1 changes no default the project relies on. TanStack Virtual 3.15 changes `scrollToIndex` and the initial offset; the browser specifications cover the grid position.
+- `npm audit` reported six high findings after the upgrade: a `domutils` 3 advisory that reaches `@ionic/react` through `@stencil/react-output-target` and `html-react-parser` 5. Only Stencil's server rendering loads that package, so the shipped bundle does not contain it. The exact override to `html-react-parser` 6.1.13 clears the findings; the dependency skill says when to remove it.
+- Biome 2.6.12 formats one type alias differently (`src/lib/iptv-org.ts`).
+
+| Check | Result |
+| --- | --- |
+| `make verify-release`, `make typecheck`, `npm run lint`, `npm test` | Passed; 21 unit tests |
+| Clippy `-D warnings`, `cargo test --workspace --locked` | Passed; 31 Rust tests, 4 live checks ignored |
+| `make lint-python`, `make test-sql`, `make test-tools` | Passed; 12 SQLite and 10 build-tool tests |
+| Web build, `make test-e2e` | Passed; 7 Playwright specifications |
+| `npm run tauri -- build --no-bundle -- --locked` | Passed: macOS arm64 release binary |
+| `make android-init build-android-debug` | Passed: debug aarch64 APK with the Media3 1.11.2 player plugin |
+| `make security` | Passed: no leak in 37 commits, no HIGH or CRITICAL trivy finding, actionlint and zizmor clean |
+| `make audit` | Passed: `cargo audit` reports 0 vulnerabilities in 467 crates and the known `chrono` unmaintained warning (RUSTSEC-2026-0543); `npm audit` reports 0 vulnerabilities |
+
+Not executed: the Linux and Windows builds, a run of `releases.yml`, installing the APK on a device, any playback.
+
 ## Defects found by this verification
 
 Running the real toolchain for the first time exposed defects that are now fixed and covered:

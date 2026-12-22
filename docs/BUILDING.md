@@ -1,31 +1,31 @@
 # Building and dependency maintenance
 
-Snapshot reviewed on **October 13, 2026**. Product: **IPTV**, identifier **com.devsolux.iptv**. Native packages must be produced on appropriate build hosts; this source archive contains no compiled binaries.
+Snapshot reviewed on **December 22, 2026**. Product: **IPTV**, identifier **com.devsolux.iptv**. Native packages must be produced on appropriate build hosts; this source archive contains no compiled binaries.
 
 ## Prerequisites
 
-Use Node 24 or newer; `.node-version` selects 26.15.0, the current LTS. npm 11 or newer is accepted. `rust-toolchain.toml` selects Rust 1.100.1 with Rustfmt and Clippy, and the Cargo workspace declares `rust-version = "1.100.1"`. The SQL and tooling suites need Python 3.12 or newer: the Makefile runs them with the interpreter `.python-version` names (`python3.12`), and `make lint-python` runs ruff and mypy through [uv](https://docs.astral.sh/uv/) from `pyproject.toml` and `uv.lock`. Version rules and the upgrade workflow are in [the dependency skill](../.agents/skills/dependency-and-runtime-standards/SKILL.md). Install platform prerequisites from the [Tauri documentation](https://v2.tauri.app/start/prerequisites/). No project task performs global package installation.
+Use Node 24 or newer; `.node-version` selects 26.15.1, the current LTS. npm 11 or newer is accepted. `rust-toolchain.toml` selects Rust 1.100.1 with Rustfmt and Clippy, and the Cargo workspace declares `rust-version = "1.100.1"`. The SQL and tooling suites need Python 3.12 or newer: the Makefile runs them with the interpreter `.python-version` names (`python3.12`), and `make lint-python` runs ruff and mypy through [uv](https://docs.astral.sh/uv/) from `pyproject.toml` and `uv.lock`. Version rules and the upgrade workflow are in [the dependency skill](../.agents/skills/dependency-and-runtime-standards/SKILL.md). Install platform prerequisites from the [Tauri documentation](https://v2.tauri.app/start/prerequisites/). No project task performs global package installation.
 
 macOS needs Xcode command-line tools; the configured application minimum is macOS 13.3. Universal builds need the `aarch64-apple-darwin` and `x86_64-apple-darwin` Rust targets. Windows requires the MSVC build tools and WebView2. Linux needs the GTK/WebKitGTK development packages and the appropriate GStreamer codecs for actual media playback. System codec availability must be tested separately from compilation.
 
-Android needs JDK 17 or 21 (the release workflow uses Temurin 21), the SDK platforms declared by the generated host and the player plugin (API 37 with the Tauri 2.12 template, which Google publishes as `platforms;android-37.0`; API 36 for the plugin) and an NDK/toolchain compatible with the selected Tauri CLI. Configure `JAVA_HOME`, `ANDROID_HOME` and `NDK_HOME`. Media3 1.11 requires Kotlin 2.2 or newer; inspect the generated host's Kotlin/AGP/Gradle versions against the [Media3 release requirements](https://developer.android.com/jetpack/androidx/releases/media3). The local plugin does not create a second conflicting AGP version authority.
+Android needs JDK 17 or 21 (the release workflow uses Temurin 21), the SDK platforms declared by the generated host and the player plugin (API 37 with the Tauri 2.13 template, which Google publishes as `platforms;android-37.0`; API 36 for the plugin) and an NDK/toolchain compatible with the selected Tauri CLI. Configure `JAVA_HOME`, `ANDROID_HOME` and `NDK_HOME`. Media3 1.11 requires Kotlin 2.2 or newer; inspect the generated host's Kotlin/AGP/Gradle versions against the [Media3 release requirements](https://developer.android.com/jetpack/androidx/releases/media3). The local plugin does not create a second conflicting AGP version authority.
 
 ## Declared main package versions
 
 | Package | Source-delivery version |
 | --- | --- |
-| Ionic React | 9.0.11 |
+| Ionic React | 9.1.1 |
 | React / React DOM | 19.3.1 |
-| React Router | 8.5.1, used without Ionic's router adapter |
-| Vite / TypeScript | 8.3.8 / 7.0.2 |
+| React Router | 8.5.5, used without Ionic's router adapter |
+| Vite / TypeScript | 8.4.5 / 7.1.2 |
 | Tailwind CSS | 4.3.5 |
-| Tauri Rust / JavaScript API | 2.12.5 / 2.12.4 |
-| Tauri CLI | 2.12.4 |
-| React typings (`@types/react`, `@types/react-dom`) | 19.3.0 |
-| TanStack React Virtual / Zustand | 3.14.26 / 5.1.0 |
-| hls.js / dash.js | 1.7.4 / 5.3.0 |
-| Android Media3 | 1.11.1 |
-| AndroidX Activity (player plugin back-press dispatcher) | 1.13.0 |
+| Tauri Rust / JavaScript API | 2.13.1 / 2.13.0 |
+| Tauri CLI | 2.13.1 |
+| React typings (`@types/react`, `@types/react-dom`) | 19.3.4 / 19.3.0 |
+| TanStack React Virtual / Zustand | 3.15.4 / 5.1.1 |
+| hls.js / dash.js / mpegts.js | 1.7.5 / 5.3.0 / 1.8.2 |
+| Android Media3 | 1.11.2 |
+| AndroidX Activity (player plugin back-press dispatcher) | 1.13.1 |
 
 All direct declarations are in `package.json`, the Cargo workspace and the player Gradle file. Upstream release information is not proof that the combined graph compiles. Every direct npm dependency is an exact version, and the resolved graphs are committed as `package-lock.json` and `src-tauri/Cargo.lock`; see [VERIFICATION.md](VERIFICATION.md) for what was built and tested against them.
 
@@ -41,7 +41,7 @@ make check
 make test-sql
 ```
 
-Bootstrap obtains all version metadata before writing manifests. It rejects prereleases and a Tauri major outside 2. It does not force incompatible peers or use `--legacy-peer-deps`. If installation fails after manifests are written, inspect the changes before retrying. A newer library API may require an implementation change; updating versions is not a compatibility test.
+Bootstrap obtains all version metadata before writing manifests. It rejects prereleases and a Tauri major outside 2. It does not force incompatible peers or use `--legacy-peer-deps`. It does not move the npm `overrides`, AndroidX Activity, the Python tools, `.node-version` or the release workflow; [the dependency skill](../.agents/skills/dependency-and-runtime-standards/SKILL.md) lists how to check each. If installation fails after manifests are written, inspect the changes before retrying. A newer library API may require an implementation change; updating versions is not a compatibility test.
 
 Review `docs/dependencies-resolved.json`, `package-lock.json`, `src-tauri/Cargo.lock`, manifests and the Rust toolchain, then commit them. Future installations use `make install` (`npm ci` and `cargo fetch --locked`). Desktop/Android release build targets fail rather than silently manufacture a different dependency graph.
 

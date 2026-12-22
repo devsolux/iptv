@@ -153,7 +153,7 @@ upgrade workflow and how to verify and record it. Every change keeps these rules
    SQLite write transaction while the parser waits on the network: concurrent favorites fail.
 7. **Cancellation.** `LimitedRead` must never report `io::ErrorKind::Interrupted`; std and quick-xml
    retry that kind, so a cancelled import would spin forever and keep the single import permit.
-8. **quick-xml 0.42.** Names and content are `str`: use `normalized_value(XmlVersion::Implicit1_0)` and
+8. **quick-xml 0.43.** Names and content are `str`: use `normalized_value(XmlVersion::Implicit1_0)` and
    `xml10_content()`. DTDs and external entities stay rejected.
 9. **Catalogue paging.** `CataloguePager.reset()` is for new filters; `refresh()` is for catalogue
    changes and keeps the total and scroll position. Caches stay bounded (6 pages of 80, at most two
