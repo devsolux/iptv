@@ -28,6 +28,7 @@ use std::{
     },
     time::{Duration, Instant},
 };
+use time::OffsetDateTime;
 use tokio::sync::Semaphore;
 use uuid::Uuid;
 use vault::Vault;
@@ -241,7 +242,8 @@ impl Core {
                         phase: "waiting".into(),
                         processed: 0,
                         error: None,
-                        created_at: chrono::Utc::now().timestamp_millis(),
+                        created_at: (OffsetDateTime::now_utc().unix_timestamp_nanos() / 1_000_000)
+                            as i64,
                     },
                     cancel: cancel.clone(),
                 },
@@ -347,7 +349,7 @@ impl Core {
             // Feed identity is slot-based so rotating an access token does not change it.
             let source = Uuid::parse_str(source_id).map_err(|_| Error::Storage)?;
             let feed = Uuid::new_v5(&source, format!("epg:{priority}").as_bytes()).to_string();
-            let now = chrono::Utc::now().timestamp();
+            let now = OffsetDateTime::now_utc().unix_timestamp();
             let mut processed = 0u64;
             xmltv::parse(reader, |record| {
                 check_cancel(&cancel)?;
@@ -470,7 +472,7 @@ impl Core {
                 })?;
                 check_cancel(cancel)?;
                 self.progress(job_id, "selection", 0);
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = OffsetDateTime::now_utc().date().to_string();
                 let entries =
                     iptv_org::select(&dataset, org, &today, |url| policy.check_url(url).is_ok())?;
                 drop(dataset);
@@ -501,7 +503,7 @@ impl Core {
     }
     pub fn refresh_due(self: &Arc<Self>) {
         if let Ok(sources) = self.database.sources() {
-            let now = chrono::Utc::now().timestamp();
+            let now = OffsetDateTime::now_utc().unix_timestamp();
             for source in sources {
                 // Own playlists keep the six-hour cadence; iptv-org sources use their own.
                 let interval = self

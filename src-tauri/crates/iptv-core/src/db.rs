@@ -9,6 +9,7 @@ use std::{
     path::{Path, PathBuf},
     time::Duration,
 };
+use time::OffsetDateTime;
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
@@ -443,7 +444,11 @@ impl Database {
         let generation = Uuid::new_v4().to_string();
         connection.execute(
             "INSERT INTO generations VALUES(?1,?2,'staging',?3)",
-            params![generation, source_id, chrono::Utc::now().timestamp()],
+            params![
+                generation,
+                source_id,
+                OffsetDateTime::now_utc().unix_timestamp()
+            ],
         )?;
         Ok(Import {
             connection,
@@ -565,7 +570,7 @@ impl Import<'_> {
             "UPDATE sources SET active_generation=?1,updated_at=?2 WHERE id=?3",
             params![
                 self.generation,
-                chrono::Utc::now().timestamp(),
+                OffsetDateTime::now_utc().unix_timestamp(),
                 self.source_id
             ],
         )?;

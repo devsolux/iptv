@@ -34,7 +34,7 @@
     "rusqlite": "0.44.0",
     "reqwest": "0.13.5",
     "quick-xml": "0.43.0",
-    "chrono": "0.4.46",
+    "time": "0.3.55",
     "url": "2.5.9",
     "uuid": "1.29.3",
     "thiserror": "2.0.21",

@@ -3,9 +3,9 @@ use crate::{
     limits::{MAX_LINE, MAX_PROGRAMMES},
     models::{EpgChannel, EpgProgramme},
 };
-use chrono::{DateTime, NaiveDateTime};
 use quick_xml::{Reader, XmlVersion, events::Event};
 use std::io::{self, BufRead, Read};
+use time::{Date, Month};
 
 pub enum Record {
     Channel(EpgChannel),
@@ -247,13 +247,49 @@ pub fn timestamp(value: &str) -> Result<i64> {
     let value = value.trim();
     if value.len() == 14 {
         // Explicit application policy: a missing XMLTV offset is UTC, never the device timezone.
-        return NaiveDateTime::parse_from_str(value, "%Y%m%d%H%M%S")
-            .map(|t| t.and_utc().timestamp())
-            .map_err(|_| Error::Invalid("Invalid XMLTV timestamp."));
+        return utc_seconds(value).ok_or(Error::Invalid("Invalid XMLTV timestamp."));
     }
-    DateTime::parse_from_str(value, "%Y%m%d%H%M%S %z")
-        .map(|t| t.timestamp())
-        .map_err(|_| {
-            Error::Invalid("XMLTV timestamps require second precision and a numeric UTC offset.")
+    value
+        .split_at_checked(14)
+        .and_then(|(local, offset)| {
+            utc_seconds(local)?.checked_sub(offset_seconds(offset.trim_start())?)
         })
+        .ok_or(Error::Invalid(
+            "XMLTV timestamps require second precision and a numeric UTC offset.",
+        ))
+}
+/// Exactly `len` ASCII digits at `start`.
+fn number(text: &str, start: usize, len: usize) -> Option<u16> {
+    let digits = text.get(start..start + len)?;
+    let numeric = digits.bytes().all(|b| b.is_ascii_digit());
+    numeric.then(|| digits.parse().ok()).flatten()
+}
+/// `YYYYMMDDhhmmss` as if it were UTC.
+fn utc_seconds(text: &str) -> Option<i64> {
+    let field = |start| number(text, start, 2).and_then(|n| u8::try_from(n).ok());
+    let month = Month::try_from(field(4)?).ok()?;
+    let date = Date::from_calendar_date(number(text, 0, 4)?.into(), month, field(6)?).ok()?;
+    // A leap second counts as the second before it; the calendar has no 60th.
+    let second = match field(12)? {
+        60 => 59,
+        second => second,
+    };
+    let time = date.with_hms(field(8)?, field(10)?, second).ok()?;
+    Some(time.assume_utc().unix_timestamp())
+}
+/// `+hhmm` or `+hh:mm`, east of UTC positive.
+fn offset_seconds(text: &str) -> Option<i64> {
+    let (sign, digits) = match text.split_at_checked(1)? {
+        ("+", digits) => (1, digits),
+        ("-", digits) => (-1, digits),
+        _ => return None,
+    };
+    let minutes_at = match (digits.len(), digits.as_bytes().get(2)) {
+        (4, _) => 2,
+        (5, Some(b':')) => 3,
+        _ => return None,
+    };
+    let (hours, minutes) = (number(digits, 0, 2)?, number(digits, minutes_at, 2)?);
+    let seconds = i64::from(hours) * 3600 + i64::from(minutes) * 60;
+    (hours < 24 && minutes < 60).then_some(sign * seconds)
 }
