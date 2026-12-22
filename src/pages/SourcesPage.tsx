@@ -21,6 +21,7 @@ export default function SourcesPage() {
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [remove, setRemove] = useState<Source | null>(null);
+  const [removeError, setRemoveError] = useState('');
   const [refresh, setRefresh] = useState(0);
   const form = useRef<HTMLFormElement>(null);
   const [kind, setKind] = useState<'m3u' | 'iptv-org'>('m3u');
@@ -141,14 +142,17 @@ export default function SourcesPage() {
   async function deleteSource() {
     if (!remove) return;
     setSaving(true);
+    setRemoveError('');
     try {
       await api.removeSource(remove.id);
       setRemove(null);
-      useUiStore.getState().setSource(null);
-      useUiStore.getState().invalidate();
+      const ui = useUiStore.getState();
+      // A filter on another source still applies; its group list did not change.
+      if (ui.sourceId === null || ui.sourceId === remove.id) ui.setSource(null);
+      ui.invalidate();
       setRefresh((n) => n + 1);
     } catch (error) {
-      setError(errorMessage(error));
+      setRemoveError(errorMessage(error));
     } finally {
       setSaving(false);
     }
@@ -252,7 +256,10 @@ export default function SourcesPage() {
                     data-focus
                     className="button quiet"
                     disabled={Boolean(busy) || isPreview}
-                    onClick={() => setRemove(source)}
+                    onClick={() => {
+                      setRemoveError('');
+                      setRemove(source);
+                    }}
                   >
                     Remove
                   </button>
@@ -440,6 +447,7 @@ export default function SourcesPage() {
             This removes its local channels, guide and associated favorites. It does not change the
             provider’s playlist.
           </p>
+          {removeError && <ErrorNotice message={removeError} />}
           <div className="modal-actions">
             <button
               type="button"

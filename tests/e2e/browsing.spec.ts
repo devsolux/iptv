@@ -79,3 +79,48 @@ test('Back leaves the search field before it offers to close the application', a
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog', { name: 'Close IPTV?' })).toBeVisible();
 });
+test('source removal reports a refusal in its dialog and keeps the filter on another source', async ({
+  page,
+}) => {
+  // The preview cannot remove sources, so answer like the native side, which refuses once.
+  await page.addInitScript(() => {
+    const removed = '00000000-0000-4000-8000-000000000002';
+    let attempts = 0;
+    let gone = false;
+    const invoke = async (command: string, args: Record<string, unknown>) => {
+      if (command === 'remove_source') {
+        attempts += 1;
+        if (attempts === 1) throw { code: 'BUSY', message: 'Another import is running.' };
+        gone = true;
+        return null;
+      }
+      if (command.startsWith('plugin:')) return null;
+      const preview = '/src/lib/preview.ts';
+      const { previewCommand } = await import(preview);
+      const result = await previewCommand(command, args);
+      if (command !== 'list_sources' || gone) return result;
+      return [...result, { ...result[0], id: removed, name: 'Second source' }];
+    };
+    Object.assign(window, {
+      isTauri: true,
+      __TAURI_INTERNALS__: { invoke, transformCallback: () => 0 },
+      __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener: () => undefined },
+    });
+  });
+  await page.goto('/');
+  await page.getByLabel('Source', { exact: true }).selectOption({ label: 'Development catalogue' });
+  await page.getByRole('link', { name: 'Sources' }).click();
+  const card = page.getByRole('article').filter({ hasText: 'Second source' });
+  await card.getByRole('button', { name: 'Remove' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Remove Second source?' });
+  const confirm = dialog.getByRole('button', { name: 'Remove source' });
+  await confirm.click();
+  await expect(dialog.getByRole('alert')).toContainText('Another import is running.');
+  await confirm.click();
+  await expect(dialog).toHaveCount(0);
+  await expect(card).toHaveCount(0);
+  await page.getByRole('link', { name: 'Live TV' }).click();
+  await expect(page.getByLabel('Source', { exact: true })).toHaveValue(
+    '00000000-0000-4000-8000-000000000001',
+  );
+});
