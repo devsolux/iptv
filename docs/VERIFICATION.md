@@ -482,6 +482,41 @@ Release notes and resulting changes:
 
 Not executed: the Linux and Windows builds, a run of `releases.yml`, installing the APK on a device, any playback.
 
+## Source audit (December 23, 2026)
+
+The Rust core, the Tauri host, the Android plugin and the React UI were read against the vulnerability classes of the bughunter skills that fit a local application (server-side request forgery, race conditions, resource exhaustion, mishandled exceptional input, business logic). Every defect below has a regression test that fails without its fix, except the one marked *, which was established from the code and whose test covers the new helper only. No provider or other external system was probed beyond the project's own live relay checks.
+
+| Defect | Effect | Fix |
+| --- | --- | --- |
+| Favorites, manual guide mappings and source removal read before they wrote in one deferred transaction | SQLite does not wait in that case: the action failed at once with a storage error while an import wrote a batch | Every writing transaction takes the write lock first |
+| Search folded case for ASCII only | "özel" did not find "ÖZEL"; Cyrillic and Greek names matched only in the exact case | Search uses the stored normalized name |
+| LAN consent applied to every artwork address | A playlist could make the application request any private address on the network, contrary to `SECURITY.md` | Artwork reaches private addresses only on the hosts the source names |
+| Channels sharing one logo address wrote the same temporary file | A truncated image could be cached, or the write failed | One temporary file per writer |
+| Only the headers of an artwork download had a deadline * | A host that trickles bytes could hold one of four download slots for hours | The body has its own 20 second deadline |
+| A blank `http-user-agent` replaced the default agent | Providers that require an agent refused the stream | Blank header values are ignored |
+| HLS advertising metadata with an address outside the source | The whole playlist was refused although players skip such tags | Only segments, parts, keys and maps are required |
+| HLS blocking reloads were advertised but not relayed | Media3 polls the provider several times per second on Low-Latency streams | The attributes are removed |
+| DASH segment templates inherited across a lower `BaseURL` | Segments were requested from the wrong address | Segment information moves down before it is rewritten, within a 32 MiB bound |
+| DASH representation IDs such as `video=401000` | Every segment was refused with 403 | Characters that cannot change the path or host are accepted |
+| Manifests with legacy-encoded titles or unrequested gzip | The stream was refused as unsupported | Both are read within the manifest limit |
+| A refused source removal | The error appeared behind the open dialog, and removing one source cleared a filter on another | The dialog shows the error; the other filter stays |
+
+`chrono`, unmaintained since RUSTSEC-2026-0543, was replaced by `time`, which the dependency tree already contained; three crates left the lockfile with it. The accepted XMLTV timestamp forms are pinned by a test that passed on both implementations.
+
+| Check | Result |
+| --- | --- |
+| Every core commit on its own: rustfmt, `cargo test -p iptv-core`, Clippy `-D warnings` | Passed for all 12 |
+| `npm ci`, `make typecheck`, `npm run lint`, `npm test` | Passed; 21 unit tests |
+| Clippy `-D warnings`, `cargo test --workspace --locked` | Passed; 43 Rust tests, 4 live checks ignored |
+| `make verify-source verify-release lint-python test-sql test-tools` | Passed; 12 SQLite and 10 build-tool tests |
+| `make test-e2e` | Passed; 8 Playwright specifications |
+| `cargo test ... -- --ignored live_relay` | Passed: 28 of 36 public iptv-org streams relayed down to a segment, 6 did not respond, 2 answer with an HTML "404 Not Found" page declared as a playlist |
+| `make build-native`, `make build-android-debug` | Passed: macOS arm64 release binary, debug aarch64 APK |
+| `make security` | Passed: no leak in 51 commits, no HIGH or CRITICAL trivy finding, actionlint and zizmor clean |
+| `make audit` | Passed: `cargo audit` reports 0 vulnerabilities and no warning in 463 crates; `npm audit` reports 0 vulnerabilities |
+
+Not executed: playback of a Low-Latency HLS, Unified Streaming DASH or gzip-encoded stream, artwork from a LAN host, the Linux and Windows builds, any device.
+
 ## Defects found by this verification
 
 Running the real toolchain for the first time exposed defects that are now fixed and covered:
