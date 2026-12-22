@@ -65,12 +65,18 @@ impl NetworkPolicy {
         Ok(policy)
     }
     /// Artwork downloads: any public host over the source's permitted transports. This policy
-    /// never authorizes streams; it only decides which image addresses may be fetched.
+    /// never authorizes streams; it only decides which image addresses may be fetched. LAN
+    /// consent reaches the hosts the source names, not every address its playlist mentions.
     pub fn images(source: &SourceInput) -> Self {
+        let playlist = Url::parse(&source.playlist_url).ok();
+        let named = playlist.as_ref().and_then(Url::host_str).into_iter();
         Self {
             allow_http: source.allow_http,
             allow_lan: source.allow_lan,
-            hosts: HashSet::new(),
+            hosts: named
+                .chain(source.cdn_hosts.iter().map(String::as_str))
+                .map(str::to_ascii_lowercase)
+                .collect(),
             open_hosts: true,
             accept_invalid_certs: source.accept_invalid_certs,
         }
@@ -106,50 +112,25 @@ impl NetworkPolicy {
             return Err(Error::Policy);
         }
         if let Ok(ip) = host.trim_matches(['[', ']']).parse::<IpAddr>() {
-            self.check_ip(ip)?;
+            self.check_host_ip(&host, ip)?;
         }
         Ok(())
     }
-    pub fn check_ip(&self, address: IpAddr) -> Result<()> {
-        let forbidden = match address {
-            IpAddr::V4(ip) => {
-                let [a, b, c, _] = ip.octets();
-                ip.is_loopback() || ip.is_unspecified() || ip.is_link_local() || ip.is_multicast()
-                    || ip.is_broadcast() || a == 0 || a >= 240
-                    || (a == 100 && (64..=127).contains(&b)) // carrier NAT / infrastructure
-                    || (a == 192 && b == 0 && c == 0)
-                    || (!self.allow_lan && ip.is_private())
-            }
-            IpAddr::V6(ip) => {
-                if let Some(v4) = ip.to_ipv4_mapped() {
-                    return self.check_ip(IpAddr::V4(v4));
-                }
-                let segments = ip.segments();
-                ip.is_loopback()
-                    || ip.is_unspecified()
-                    || ip.is_multicast()
-                    || (segments[0] & 0xffc0) == 0xfe80
-                    || (!self.allow_lan && (segments[0] & 0xfe00) == 0xfc00)
-                    || !((segments[0] & 0xe000) == 0x2000
-                        || (self.allow_lan && (segments[0] & 0xfe00) == 0xfc00))
-                    || segments[0] == 0x2002
-                    || (segments[0] == 0x2001 && segments[1] == 0)
-                    || (segments[0] == 0x0064 && segments[1] == 0xff9b)
-            }
-        };
-        if forbidden {
-            Err(Error::Policy)
-        } else {
-            Ok(())
-        }
+    /// Applies LAN consent only to hosts the source names; an open host must be public.
+    fn check_host_ip(&self, host: &str, address: IpAddr) -> Result<()> {
+        check_ip(address, self.allow_lan && self.hosts.contains(host))
     }
-    fn check_addresses(&self, addresses: Vec<SocketAddr>) -> Result<Vec<SocketAddr>> {
+    pub fn check_ip(&self, address: IpAddr) -> Result<()> {
+        check_ip(address, self.allow_lan)
+    }
+    fn check_addresses(&self, url: &Url, addresses: Vec<SocketAddr>) -> Result<Vec<SocketAddr>> {
+        let host = url.host_str().ok_or(Error::Policy)?.to_ascii_lowercase();
         if addresses.is_empty() || addresses.len() > 64 {
             return Err(Error::Network);
         }
         // Reject a mixed public/private answer rather than picking the convenient address.
         for address in &addresses {
-            self.check_ip(address.ip())?;
+            self.check_host_ip(&host, address.ip())?;
         }
         Ok(addresses)
     }
@@ -161,6 +142,7 @@ impl NetworkPolicy {
             .trim_matches(['[', ']']);
         let port = url.port_or_known_default().ok_or(Error::Policy)?;
         self.check_addresses(
+            url,
             (host, port)
                 .to_socket_addrs()
                 .map_err(|_| Error::Network)?
@@ -182,7 +164,7 @@ impl NetworkPolicy {
         .map_err(|_| Error::Network)?
         .map_err(|_| Error::Network)?
         .collect();
-        self.check_addresses(addresses)
+        self.check_addresses(url, addresses)
     }
     pub fn get_blocking(
         &self,
@@ -220,6 +202,40 @@ impl NetworkPolicy {
             return Ok(response);
         }
         Err(Error::Policy)
+    }
+}
+
+fn check_ip(address: IpAddr, allow_lan: bool) -> Result<()> {
+    let forbidden = match address {
+        IpAddr::V4(ip) => {
+            let [a, b, c, _] = ip.octets();
+            ip.is_loopback() || ip.is_unspecified() || ip.is_link_local() || ip.is_multicast()
+                || ip.is_broadcast() || a == 0 || a >= 240
+                || (a == 100 && (64..=127).contains(&b)) // carrier NAT / infrastructure
+                || (a == 192 && b == 0 && c == 0)
+                || (!allow_lan && ip.is_private())
+        }
+        IpAddr::V6(ip) => {
+            if let Some(v4) = ip.to_ipv4_mapped() {
+                return check_ip(IpAddr::V4(v4), allow_lan);
+            }
+            let segments = ip.segments();
+            ip.is_loopback()
+                || ip.is_unspecified()
+                || ip.is_multicast()
+                || (segments[0] & 0xffc0) == 0xfe80
+                || (!allow_lan && (segments[0] & 0xfe00) == 0xfc00)
+                || !((segments[0] & 0xe000) == 0x2000
+                    || (allow_lan && (segments[0] & 0xfe00) == 0xfc00))
+                || segments[0] == 0x2002
+                || (segments[0] == 0x2001 && segments[1] == 0)
+                || (segments[0] == 0x0064 && segments[1] == 0xff9b)
+        }
+    };
+    if forbidden {
+        Err(Error::Policy)
+    } else {
+        Ok(())
     }
 }
 

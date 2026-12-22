@@ -1738,3 +1738,28 @@ fn search_ignores_case_beyond_ascii() {
     assert_eq!(found("%"), ["100% Hits"]);
     assert_eq!(found("").len(), 4);
 }
+#[test]
+fn artwork_reaches_private_addresses_only_on_the_hosts_a_source_names() {
+    let mut lan = source();
+    lan.playlist_url = "https://192.168.1.5/list.m3u".into();
+    lan.cdn_hosts = vec!["10.0.0.7".into(), "[fd00::7]".into()];
+    lan.allow_lan = true;
+    let policy = NetworkPolicy::images(&lan);
+    let allowed = |url: &str| policy.check_url(&Url::parse(url).unwrap()).is_ok();
+    assert!(allowed("https://192.168.1.5/logo.png"));
+    assert!(allowed("https://10.0.0.7/logo.png"));
+    assert!(allowed("https://[fd00::7]/logo.png"));
+    assert!(allowed("https://images.invalid/logo.png"));
+    // A playlist's artwork addresses must not reach the rest of the local network.
+    assert!(!allowed("https://192.168.1.1/logo.png"));
+    assert!(!allowed("https://[fd00::1]/logo.png"));
+    assert!(!allowed("https://127.0.0.1/logo.png"));
+    // Without consent not even the source's own private host is reachable.
+    lan.allow_lan = false;
+    let policy = NetworkPolicy::images(&lan);
+    assert!(
+        policy
+            .check_url(&Url::parse("https://192.168.1.5/logo.png").unwrap())
+            .is_err()
+    );
+}
