@@ -5,6 +5,7 @@ description = "IPTV desktop and Android application"
 authors = ["Baris Aydin"]
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
 publish = false
 
 [lib]
@@ -18,6 +19,7 @@ resolver = "3"
 [workspace.package]
 edition = "2024"
 rust-version = "1.100.1"
+license = "MIT"
 
 [workspace.lints.cargo]
 unused_dependencies = "warn"

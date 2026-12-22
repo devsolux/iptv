@@ -427,6 +427,26 @@ A second trial on the retry commit (run 48795389476) built all seven packages. I
 | `UV_NO_CACHE=1 make lint-python` | Passed Ruff and mypy. |
 | `make ci` | Passed, including all seven browser tests and the unbundled macOS build. |
 
+## MIT license notice (December 22, 2026)
+
+The project was already under the MIT License, but the notice named a year and a person, the crates and `pyproject.toml` declared no license, and no installer contained the text. `LICENSE` now carries `Copyright (c) DevSolux (www.devsolux.com)`, the crates inherit `license = "MIT"` from `[workspace.package]`, and Tauri ships `LICENSE` as a bundled resource. `bundle.licenseFile` stays unset because it adds a license prompt to the installers. Application artwork and flags are not covered; see `public/ASSET_PROVENANCE.txt`.
+
+| Check | Result |
+| --- | --- |
+| MIT body against the SPDX `MIT.txt` and the OSI page | Identical apart from line breaks and quote style |
+| `cargo metadata --no-deps --locked` | All three crates report `MIT`; `Cargo.lock`, `package-lock.json` and `uv.lock` unchanged |
+| `npm pack --dry-run --ignore-scripts` | Contains `LICENSE` |
+| `cargo package --list` | The crates do not contain `LICENSE`; they are `publish = false` and ship only inside the application |
+| `make verify-release`, `make typecheck`, `npm run lint`, `npm test`, rustfmt | Passed: 21 unit tests |
+| `make lint-python`, `make test-sql test-tools` | Passed: 12 SQLite and 10 build-tool tests |
+| `make test-e2e` | 7 browser specifications passed |
+| `make security` | Passed |
+| `cargo clippy ... -D warnings`, `cargo test --workspace --locked` | Passed: 31 Rust tests (4 live checks ignored) |
+| `tauri build` and, with `CI=true` and the ad-hoc identity `releases.yml` uses, `tauri bundle --bundles app,dmg` on macOS arm64 | The app and the disk image contain a byte-identical `LICENSE`, show the notice as the application copyright, pass `codesign --verify --deep --strict` and have no license prompt |
+| `tauri android init`, `make build-android-debug` | Passed with the rustup toolchain first on `PATH`: the debug aarch64 APK contains a byte-identical `assets/LICENSE` |
+
+Without `CI=true` the disk image step failed here because the terminal may not control Finder, which only arranges the image window. Not executed: the Linux and Windows packages; their `LICENSE` paths come from Tauri's bundler source. The published `v1.1.1` packages predate this change and do not contain `LICENSE`.
+
 ## Defects found by this verification
 
 Running the real toolchain for the first time exposed defects that are now fixed and covered:

@@ -108,7 +108,10 @@ for what changed:
   a skill into a second location.
 - Suppress a lint rule only with a `biome-ignore` comment that states the reason.
 - `public/flags/*.svg` are vendored third-party assets: keep them byte-identical. Asset rights are
-  recorded in `public/ASSET_PROVENANCE.txt`; the MIT license covers the source code.
+  recorded in `public/ASSET_PROVENANCE.txt`; the MIT license covers the source code and documentation.
+- The license notice is `Copyright (c) DevSolux (www.devsolux.com)`, without a year, in `LICENSE` and
+  `bundle.copyright`. Crates inherit `license` from `[workspace.package]`. `bundle.resources`
+  ships `LICENSE` in every package; `bundle.licenseFile` would add a license prompt instead.
 - Icons are outputs of `make icons`: change `src-tauri/icons/source`, never the sized files.
   `tauri android init` writes the Tauri logo as the launcher on every host, so
   `android-configure.mjs` installs `src-tauri/icons/android` over it and `--check` fails without it.

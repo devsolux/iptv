@@ -26,4 +26,4 @@ Earlier revisions of this application protected source secrets with a user passp
 
 ## Rights and release ownership
 
-No license was invented for the supplied application artwork or flag collection. Their provenance is documented, and redistribution rights remain an owner review item. The source code is licensed under the MIT License (`LICENSE`). No production deployment, stream publication or signing operation has been performed.
+No license was invented for the supplied application artwork or flag collection. Their provenance is documented, and redistribution rights remain an owner review item. The source code and documentation are licensed under the [MIT License](../LICENSE). No production deployment, stream publication or signing operation has been performed.
