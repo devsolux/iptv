@@ -16,6 +16,7 @@ use axum::{
 use futures_util::StreamExt;
 use std::{
     collections::HashMap,
+    io::Read,
     sync::{
         Arc, Mutex, Weak,
         atomic::{AtomicU64, Ordering},
@@ -537,6 +538,25 @@ pub fn manifest_prefix(text: &str) -> Option<&'static str> {
         None
     }
 }
+/// The text of a manifest body, read as leniently as players read it: a channel title in a
+/// legacy encoding does not refuse the stream, and neither does a host that serves its stored
+/// gzip file although the request accepts only the identity encoding.
+fn manifest_text(data: Vec<u8>) -> Result<String> {
+    let data = if data.starts_with(&[0x1f, 0x8b]) {
+        let mut text = Vec::new();
+        flate2::read::GzDecoder::new(data.as_slice())
+            .take(MAX_MANIFEST_BYTES as u64 + 1)
+            .read_to_end(&mut text)
+            .map_err(|_| Error::Unsupported)?;
+        if text.len() > MAX_MANIFEST_BYTES {
+            return Err(Error::Limit);
+        }
+        text
+    } else {
+        data
+    };
+    Ok(String::from_utf8_lossy(&data).into_owned())
+}
 /// The playback engine for a probed stream: the body's own signature first, then the
 /// declared content type, then the address. Live MPEG-TS may start mid-packet, so the sync
 /// pattern is searched across one packet length.
@@ -729,7 +749,7 @@ async fn dispatch(
                     None => break,
                 }
             }
-            let input = String::from_utf8(data).map_err(|_| Error::Unsupported)?;
+            let input = manifest_text(data)?;
             let rewritten = if hls {
                 manifest::hls(&input, &final_url, |url| {
                     session.register(&state.inner.base, url, false)
@@ -871,6 +891,29 @@ mod tests {
         // A value can never lead the address away from the hosts the source permits.
         let host = "https://provider.invalid:$Number$/seg.m4s";
         assert!(session.register("", host, true).is_err());
+    }
+
+    #[test]
+    fn manifests_are_read_as_leniently_as_players_read_them() {
+        use std::io::Write;
+        let gzip = |text: &[u8]| {
+            let mut encoder = flate2::write::GzEncoder::new(vec![], flate2::Compression::fast());
+            encoder.write_all(text).unwrap();
+            encoder.finish().unwrap()
+        };
+        let playlist = "#EXTM3U\n#EXTINF:4,Müzik\n1.ts\n";
+        assert_eq!(manifest_text(playlist.into()).unwrap(), playlist);
+        assert_eq!(manifest_text(gzip(playlist.as_bytes())).unwrap(), playlist);
+        let latin1 = b"#EXTM3U\n#EXTINF:4,M\xfczik\n1.ts\n".to_vec();
+        let text = manifest_text(latin1).unwrap();
+        assert!(text.starts_with("#EXTM3U\n") && text.ends_with("\n1.ts\n"));
+        // Decompression obeys the manifest limit, and damaged data is refused.
+        let bomb = gzip(&vec![b' '; MAX_MANIFEST_BYTES + 1]);
+        assert!(bomb.len() < 64 * 1024);
+        assert!(matches!(manifest_text(bomb), Err(Error::Limit)));
+        let mut damaged = gzip(playlist.as_bytes());
+        damaged.truncate(12);
+        assert!(matches!(manifest_text(damaged), Err(Error::Unsupported)));
     }
 
     #[test]
