@@ -1,6 +1,7 @@
 import { IonContent, IonHeader, IonPage, IonTitle, IonToolbar } from '@ionic/react';
 import { useEffect } from 'react';
 import { NavLink, Outlet } from 'react-router';
+import { version } from '../../package.json';
 import { dpadScope } from '../hooks/useDpadScope';
 import { isPreview } from '../lib/bridge';
 import { Icon } from './Icon';
@@ -45,7 +46,7 @@ export function Shell() {
           <IonTitle>
             <span className="brand">
               <img src="/icon.png" alt="" />
-              IPTV<span className="brand-version">1.0</span>
+              IPTV<span className="brand-version">{version}</span>
             </span>
           </IonTitle>
           <div slot="end" className="header-actions">
