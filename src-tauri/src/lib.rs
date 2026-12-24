@@ -227,8 +227,22 @@ async fn native_stop(app: tauri::AppHandle, session_id: String) -> Reply<()> {
         .map_err(|_| Error::Player.public())
 }
 
+/// GTK names the window after the program. Desktops find the menu entry through this name (WM_CLASS
+/// on X11, app_id on Wayland), and SoluxHub names that entry after the identifier. Tauri's
+/// `enableGTKAppId` does not set it.
+#[cfg(target_os = "linux")]
+fn name_windows() {
+    unsafe extern "C" {
+        fn g_set_prgname(name: *const std::ffi::c_char);
+    }
+    // SAFETY: GLib is linked through GTK, and it copies the string.
+    unsafe { g_set_prgname(c"com.devsolux.iptv".as_ptr()) }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    #[cfg(target_os = "linux")]
+    name_windows();
     // The runtime is bounded for Lite-class devices; CPU-heavy work uses controlled workers.
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
