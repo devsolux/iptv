@@ -1,6 +1,6 @@
 ---
 name: dependency-and-runtime-standards
-description: Runtime floors, exact version pins and the dependency upgrade workflow for IPTV's Rust, Node.js and Python code, including how to verify and record an upgrade. Use before adding, removing or upgrading a dependency (for example when asked to bring the project up to date or to run make bootstrap), changing rust-toolchain.toml, .node-version or .python-version, updating the release workflow's pinned actions or tools, or editing Cargo.toml, package.json, pyproject.toml, package-lock.json, Cargo.lock or uv.lock. Not for the application's own version, which AGENTS.md fixes.
+description: Runtime floors, exact version pins and the dependency upgrade workflow for IPTV's Rust, Node.js and Python code, including how to verify and record an upgrade. Use before adding, removing or upgrading a dependency (for example when asked to bring the project up to date or to run make bootstrap), changing rust-toolchain.toml, .node-version or .python-version, updating the release workflow's pinned actions or tools, or editing Cargo.toml, package.json, pyproject.toml, package-lock.json, Cargo.lock or uv.lock. Not for the application's own version, which only a release changes.
 ---
 
 # Dependency and runtime standards
@@ -13,9 +13,9 @@ states the same rule, in the same commit, with the reason.
 | Ecosystem | Floor | Pinned for builds | Where |
 | --- | --- | --- | --- |
 | Rust | 1.100.1, edition 2024 | `rust-toolchain.toml` (`channel = "X.Y.Z"`, latest stable) | `[workspace.package]` `edition` and `rust-version` in `src-tauri/Cargo.toml`; members inherit with `edition.workspace = true` |
-| Node.js | `>=24.0.0` (`engines.node`) | `.node-version`: the latest LTS release at or above 24 | `package.json`, `.node-version` (also read by `releases.yml`) |
+| Node.js | `>=24.0.0` (`engines.node`) | `.node-version`: the latest LTS release at or above 24 | `package.json`, `.node-version` (also read by `release.yml`) |
 | npm | `>=11.0.0` | the npm bundled with that Node | `package.json` |
-| Python | `>=3.12` (`requires-python`) | `.python-version` (`3.12`, the release runner's Ubuntu 24.04 interpreter) | `pyproject.toml`; the Makefile runs the suites with `python$(cat .python-version)` |
+| Python | `>=3.12` (`requires-python`) | `.python-version` (`3.12`) | `pyproject.toml`; the Makefile runs the suites with `python$(cat .python-version)` |
 
 No polyfills, shims or compatibility layers for older runtimes, with one deliberate exception:
 the frontend bundle targets the Chromium 84 WebView of Fire OS (`build.target` in
@@ -25,7 +25,7 @@ the frontend bundle targets the Chromium 84 WebView of Fire OS (`build.target` i
 
 This repository pins **exact** versions. It overrides the generic caret/range convention
 (`^X.Y.Z` in npm, `"X"` / `"0.Y"` in Cargo, `>=X,<Y` in Python) on purpose: the release gate
-(`node scripts/project.mjs release`, run by `make verify-release` and `releases.yml`) rejects
+(`node scripts/project.mjs release`, run by `make verify-release` and `release.yml`) rejects
 anything else.
 
 - `package.json`: `"X.Y.Z"` with no operator (`.npmrc` sets `save-exact`). No `^`, `~`, ranges,
@@ -41,8 +41,7 @@ anything else.
   Local crates use `path`.
 - `pyproject.toml`: tools in `[dependency-groups] dev` as `name==X.Y.Z`. The suites themselves
   use only the standard library; do not add runtime dependencies for them.
-- The project's own version is fixed (`AGENTS.md`, "Fixed identity"). An upgrade never changes
-  it.
+- An upgrade never changes the project's own version (`AGENTS.md`, "Fixed identity").
 - Commit `package-lock.json`, `src-tauri/Cargo.lock` and `uv.lock`. Never hand-edit or fabricate
   a lockfile; regenerate it with the tool that owns it.
 
@@ -58,10 +57,11 @@ anything else.
    writes the resolved versions to `docs/dependencies-resolved.json`, which is committed with the
    lockfiles. AndroidX Activity in the player plugin's `build.gradle.kts`: look up Google Maven.
    Python tools: look up PyPI, edit the `==` pins, run `uv lock`. Node LTS: nodejs.org
-   `dist/index.json`. Release workflow: compare each action pin, the `uv` version and both
-   `cosign-release` versions in `.github/workflows/releases.yml` with the latest release (`gh api
-   repos/<owner>/<repo>/releases/latest`), pin the new release's full commit SHA with its tag as a
-   comment, and run `make security`.
+   `dist/index.json`. Release workflow: `node scripts/outdated.mjs` lists actions with a newer
+   version. Pin the full commit SHA with the version as a comment, and look up `cosign-release` in
+   `.github/workflows/release.yml` the same way. SoluxHub has to accept a package signed with a new
+   major version of cosign first. A new `@tauri-apps/cli` can use other packing tools: compare its
+   `linuxdeploy.rs` and `nsis/mod.rs` with `scripts/release-tools.mjs` and pin version and SHA-256.
 3. Read the release notes of every package that moved, at minimum each major bump and each
    `0.x` minor bump (both are breaking under SemVer), and the Tauri minors (they change the
    Android host and Linux system libraries). Migrate to the new APIs; never keep a deprecated
@@ -82,15 +82,17 @@ anything else.
 
 ## Verification
 
-Run from a fresh install and record the results in `docs/VERIFICATION.md`:
+Run the checks of the part that moved and record the results in `docs/VERIFICATION.md`:
 
-```sh
-make ci           # install, check (Biome, tsc, unit, rustfmt, clippy -D warnings, cargo test),
-                  # lint-python (ruff, mypy), SQL/tool suites, web build, e2e, native build
-make security     # gitleaks, trivy, actionlint, zizmor
-make audit        # cargo audit + npm audit against current advisories
-make verify-release
-```
+| Moved | Run |
+| --- | --- |
+| npm packages | `npm run typecheck`, `npm run lint`, `npm test`, `make build-web test-e2e`, `npm audit` |
+| Crates or Rust | rustfmt, Clippy and tests as in `make check`, `make build-native`, `cargo audit --file src-tauri/Cargo.lock` |
+| Python tools | `make lint-python`, `uv audit --frozen` |
+| Actions, cosign or packing tools | `make lint-workflows test-tools` |
+| Tauri, Media3 or the Android plugin | `make build-android-debug` as well |
+| Any pin | `make verify-release` |
 
-Add `make build-android-debug` when Tauri, Media3 or the Android plugin moved. Never claim a
-check, device or platform result that did not run.
+A `make bootstrap` moves everything, so it needs all rows. The commands for the full check stay for a
+release or the owner's request (`AGENTS.md`, "Checks and releases"). Never claim a check, device or
+platform result that did not run.

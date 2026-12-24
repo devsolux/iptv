@@ -30,7 +30,7 @@
   },
   "bundle": {
     "active": true,
-    "targets": "all",
+    "targets": ["app", "dmg", "appimage", "nsis"],
     "category": "Entertainment",
     "shortDescription": "Your channels. Your guide.",
     "copyright": "Copyright (c) DevSolux (www.devsolux.com)",
@@ -47,8 +47,19 @@
     "android": {
       "minSdkVersion": 24
     },
+    "linux": {
+      "appimage": {
+        "bundleMediaFramework": true
+      }
+    },
     "macOS": {
       "minimumSystemVersion": "13.3"
+    },
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "installerHooks": "windows/hooks.nsh"
+      }
     }
   }
 }

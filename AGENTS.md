@@ -5,7 +5,7 @@ Guidance for AI coding agents (and people) changing this repository. Read it bef
 
 ## Project
 
-IPTV `1.1.1` (`com.devsolux.iptv`) is an Ionic React + Tauri 2 application for user-supplied M3U
+IPTV (`com.devsolux.iptv`) is an Ionic React + Tauri 2 application for user-supplied M3U
 playlists, iptv-org selections and XMLTV guides, built for desktop and Android/Fire TV remotes. **Rust owns** ingestion,
 persistence, secrets, network policy and playback authorization. **The UI owns** presentation,
 routing and D-pad focus. Media bytes never cross JSON IPC; the UI only receives loopback relay URLs.
@@ -16,27 +16,24 @@ routing and D-pad focus. Media bytes never cross JSON IPC; the UI only receives 
 | `src-tauri/src/lib.rs` | Tauri commands, app state, lifecycle |
 | `src-tauri/crates/iptv-core/` | M3U/XMLTV parsers, SQLite generations (`db.rs`), sealed key store (`vault.rs`), network policy (`network.rs`), loopback relay (`relay.rs`) and HLS/DASH rewriting (`manifest.rs`), artwork cache (`logos.rs`), iptv-org integration (`iptv_org.rs`) |
 | `src-tauri/plugins/player/` | Android Media3 player plugin (Kotlin) |
-| `scripts/` | `project.mjs` (verify/clean/doctor), `bootstrap.mjs` (dependency upgrades), `android-configure.mjs`, `icons.mjs` (rebuilds every icon) |
+| `scripts/` | `project.mjs` (verify/clean/doctor), `bootstrap.mjs` (dependency upgrades), `outdated.mjs` (report), `release*.mjs` and `start-appimage.sh` (every step of a release), `android-configure.mjs`, `icons.mjs` (rebuilds every icon) |
 | `tests/` | `unit/` (Node), `e2e/` (Playwright), `sql/` and `tools/` (Python `unittest`) |
-| `docs/` | Architecture, security, compatibility, building, verification record |
+| `docs/` | Architecture, security, compatibility, building, releasing, verification record |
 | `.agents/skills/` | Agent skills, the one copy every client uses; `.claude/skills/` only links to them (see Conventions) |
 
 ## Fixed identity: do not change
 
-- Version is `1.1.1` everywhere: `package.json` and the two root entries of `package-lock.json`,
-  `src-tauri/tauri.conf.json`, the three `Cargo.toml` files and their `Cargo.lock` entries,
-  `pyproject.toml` and its `uv.lock` entry, `AppStatus` in `src-tauri/src/lib.rs`, `statusSchema` in
-  `src/lib/contracts.ts`, `src/lib/preview.ts` and the bootstrap User-Agent.
-  `scripts/project.mjs verify` and the identity check of `.github/workflows/releases.yml`
-  hard-code it, so a version change updates them in the same commit.
+- `package.json` is the source of the version. `scripts/project.mjs` lists every file that
+  repeats it (`versionCopies`, `lockCopies`), and `make verify-source` compares them. Never edit it
+  by hand: `make version VERSION=X.Y.Z` sets it everywhere, only for a release the owner asked for.
 - Product `IPTV`, identifier `com.devsolux.iptv`, package name `iptv`. Tauri stays on major 2.
-- Do not bump versions, rename the identity or create release tags unless asked.
+- Do not rename the identity or create release tags unless asked.
 
 ## Git workflow: `main` only, one commit per logical change
 
 - `main` is the only branch, locally and on `origin`. Work, commit and push directly on `main`.
 - One commit per logical change. A commit holds one change with the tests and docs that belong to
-  it and passes the checks under Commands on its own. Split unrelated work into separate commits,
+  it and passes the checks for its part (Commands) on its own. Split unrelated work into separate commits,
   even when it was done in one session, and never fold a fix for one change into another's commit.
 - Do not create feature branches, worktrees, forks or pull requests, and do not push any other
   branch. If a tool or session starts on another branch or worktree, move the change to `main`
@@ -48,57 +45,72 @@ routing and D-pad focus. Media bytes never cross JSON IPC; the UI only receives 
 - Stage files by name. `make github-push` stages everything with `git add -A` and a timestamp
   message; it is for the owner, not for agents.
 
-## CI runs locally; GitHub Actions only releases
+## Checks and releases
 
-- `.github/workflows/` holds `releases.yml` alone, triggered by `workflow_dispatch` and
-  `release: published`. Never add `push`, `pull_request`, `pull_request_target` or `schedule`
-  triggers, a CI-only workflow or Dependabot. A new check goes into the `Makefile` and, when it
-  belongs on every commit or push, into `.pre-commit-config.yaml`.
-- Keep the release workflow hardened: top-level `permissions: contents: read`, write permissions
-  only on the job that needs them, every action pinned to a full commit SHA, one concurrency
-  group.
-- Signing secrets (Apple, Windows, Android) are read only by the build jobs that run in the
-  `signing` environment; `prepare` sees only which Apple secrets are set. Each set is
-  all-or-nothing, and an empty set falls back to the unsigned or ad-hoc package. For Apple there
-  are five names and three cases, and no others (`docs/BUILDING.md`, Release ownership). Keyless
-  Cosign signs every package in every run and is never made conditional: it is the only signature
-  for Linux and for that fallback.
-- SoluxHub installs and updates the Mac app from `IPTV-<version>-macos-universal.app.tar.gz` and
-  its Sigstore bundle. Keep that name, exactly one `IPTV.app` at the top and the release tag
-  `v<version>`. The application contains no updater on any platform; do not add one.
-- `make hooks` installs the pre-commit and pre-push gates once per clone; never bypass them with
-  `--no-verify`. Pushing is the only gate before `origin`, so run `make ci` before a push that
-  touches code.
+- Do not run `make ci`, `make security`, `make audit` or `make release-check` for a commit, a push or at the end of a task. Run them only when the owner asks for a release or asks for one of them by name. The only exception: after you changed one of these commands, run it once.
+- While working, run only the formatter, linter and tests of the part you changed. Report exactly which ones ran.
+- The pre-commit hook checks format and secrets in seconds. Never skip it with `--no-verify`. There is no pre-push hook.
+- Release, only when the owner asks for it: set version and changelog, commit, `make release-check`, `make release-tag`, push the branch, push only this tag. Stop if a check fails.
+- GitHub Actions is only for releases and deployments. Never add a trigger for branches, pull requests or a schedule.
+
+## Release workflow
+
+[RELEASING](docs/RELEASING.md) describes it. These rules are easy to break:
+
+- `.github/workflows/release.yml` is the only workflow. Its triggers are tags `v*` and
+  `workflow_dispatch`, a dry run that never touches a release. A new check goes into the `Makefile`,
+  not into the workflow.
+- `sign` and `publish` check out nothing and run no code from the repository. Write permissions
+  exist only in the job that needs them. Every action is pinned to a full commit SHA, every
+  downloaded tool to a version and SHA-256 value (`scripts/release-tools.mjs`).
+- The file names, the app ID, the name `IPTV.app` and the registry key in
+  `src-tauri/windows/hooks.nsh` are what SoluxHub relies on. `scripts/release.mjs files` refuses a
+  missing, additional or wrongly named file.
+- Sigstore signs every file without a key, also when Apple or Azure signed it. In this repository
+  there is no fallback: without it nothing is published.
+- The application contains no updater on any platform. Do not add one, and no code that talks to
+  SoluxHub.
+- Android is built and published by hand. No Android or iOS job belongs into a workflow.
+- `tests/tools/test_release*.py` tries every step with stand-ins, the inline steps of `sign` and
+  `publish` included. Run `make test-tools` after a change to the workflow or a release script.
 
 ## Commands
 
 ```sh
-make install      # npm ci + cargo fetch --locked (committed lockfiles)
+make install      # npm ci, cargo fetch --locked, uv sync --frozen, pre-commit hook
 make dev-web      # browser preview with 50,000 synthetic channels (no native features)
 make dev          # native desktop app
-make check        # verify-source, typecheck, Biome, unit tests, rustfmt, clippy -D warnings, cargo test
-make test-sql test-tools   # SQLite invariants and build-tool safety (Python 3)
-make test-e2e     # Playwright; run `npx playwright install chromium` once
 make fmt          # Biome --write + cargo fmt
+make check        # verify-source, typecheck, Biome, unit tests, rustfmt, clippy -D warnings, cargo test
+make test-sql test-tools   # SQLite invariants; build and release tools (Python 3)
+make test-e2e     # Playwright; run `npx playwright install chromium` once
+make lint-python  # ruff and mypy on tests/ through uv (pinned in pyproject.toml / uv.lock)
 make verify-release        # exact pins + lockfile gate (metadata only, not a certification)
 make android-init build-android   # generated Android host and APK (needs the Android SDK, JDK 21)
 make icons        # rebuild every icon from src-tauri/icons/source (needs ImageMagick 7)
-make ci           # full local CI: check, SQL/tool suites, web build, e2e, unbundled native build
+make hooks        # install the pre-commit hook
+
+# Only for a release or when the owner names one of them:
+make ci           # exact pins, check, Python linters, SQL/tool suites, web build, e2e, unbundled native build
 make security     # gitleaks over history, trivy (HIGH/CRITICAL), actionlint + zizmor on workflows
-make audit        # cargo audit + npm audit against current advisories (network)
-make hooks        # install the pre-commit and pre-push gates (pre-commit)
-make lint-python  # ruff and mypy on tests/ through uv (pinned in pyproject.toml / uv.lock)
+make audit        # cargo, npm and uv advisories; reports outdated dependencies and actions (network)
+make release-check release-tag
 ```
 
-Every build and test target has an npm/cargo equivalent (see `docs/BUILDING.md`). Before committing,
-and before reporting work as done, run `make check` and `make test-sql test-tools`, plus the checks
-for what changed:
+Every build and test target has an npm/cargo equivalent (see `docs/BUILDING.md`). While working, run
+the checks of the part you changed:
 
-- UI behavior: `make test-e2e`.
-- `src-tauri/plugins/player/android`: the plugin Gradle compile (Testing notes).
-- `relay.rs` `dispatch`: the `live_relay` checks (Testing notes).
-- `.github/workflows/` or `.pre-commit-config.yaml`: `make security` (actionlint and zizmor among
-  them).
+| Changed | Run |
+| --- | --- |
+| `src/` | `npm run typecheck`, `npm run lint`, `npm test`; for behavior `make test-e2e` |
+| `src-tauri/` | `cargo fmt`, `cargo clippy` and `cargo test` for the crate, as `make check` calls them |
+| `db.rs`, migrations | `make test-sql` as well |
+| `relay.rs` `dispatch` | the `live_relay` checks as well (Testing notes) |
+| `src-tauri/plugins/player/android` | the plugin Gradle compile (Testing notes) |
+| `scripts/` | `npm run lint`, `make test-tools` |
+| `tests/**/*.py` | `make lint-python` and the suite |
+| `.github/workflows/` | `make lint-workflows test-tools` |
+| `Makefile`, `.pre-commit-config.yaml` | the changed command or hook, once |
 
 ## Conventions
 
@@ -235,7 +247,7 @@ upgrade workflow and how to verify and record it. Every change keeps these rules
   code with `$?` right after the command, not through a pipe.
 - E2E specs run against the `dev:web` preview, not the native app.
 - The Android plugin (`src-tauri/plugins/player/android`) is not covered by `make check`; change it
-  conservatively. No hosted job builds it before a release, so build a debug aarch64 APK locally
+  conservatively. GitHub never builds it, so build a debug aarch64 APK locally
   with JDK 21 in `JAVA_HOME`, `ANDROID_HOME`, `NDK_HOME` and the `aarch64-linux-android` Rust
   target: `make android-init`, then `make build-android-debug` (which runs
   `npm run tauri -- android build --ci --debug --target aarch64 --apk -- --locked`). `init` does not

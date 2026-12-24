@@ -6,8 +6,8 @@ CARGO ?= cargo
 PYTHON ?= python$(or $(strip $(shell cat .python-version 2>/dev/null)),3)
 UV ?= uv
 TAURI_MANIFEST := src-tauri/Cargo.toml
-.PHONY: help doctor bootstrap install dev dev-web dev-android android-init icons \
-	build build-web build-android build-macos-universal fmt lint typecheck check \
+.PHONY: help doctor bootstrap install deps version dev dev-web dev-android android-init icons \
+	build build-web build-android fmt lint typecheck check \
 	test test-rust test-sql test-tools test-e2e clean clean-all clean-web clean-rust \
 	clean-android verify-source verify-release
 
@@ -17,10 +17,17 @@ doctor:
 	@$(NODE) scripts/project.mjs doctor
 bootstrap:
 	$(NPM) run bootstrap
-install:
+# Sets up a clone: the committed dependency graphs and the pre-commit hook.
+install: deps hooks
+deps:
+	$(call need,$(UV),brew install uv)
 	$(NODE) scripts/project.mjs locks
 	$(NPM) ci
 	$(CARGO) fetch --manifest-path $(TAURI_MANIFEST) --locked
+	$(UV) sync --frozen
+# For a release only: make version VERSION=1.2.3
+version:
+	$(NODE) scripts/release.mjs set-version $(VERSION)
 dev:
 	$(NPM) run dev
 dev-web:
@@ -40,10 +47,6 @@ build-android:
 	$(NODE) scripts/project.mjs locks
 	$(NODE) scripts/android-configure.mjs --check
 	$(NPM) run build:android
-build-macos-universal:
-	$(NODE) scripts/project.mjs macos
-	$(NODE) scripts/project.mjs locks
-	$(NPM) run tauri -- build --target universal-apple-darwin
 fmt:
 	$(NPM) run fmt
 	$(CARGO) fmt --manifest-path $(TAURI_MANIFEST) --all
@@ -79,8 +82,8 @@ clean clean-all clean-web clean-rust clean-android:
 	$(NODE) scripts/project.mjs $@
 
 # -----------------------------------------------------------------------------
-# Local CI and security gates. GitHub Actions only packages releases (releases.yml);
-# nothing runs there on push, pull request or schedule. See docs/BUILDING.md.
+# The full checks. They run once before a release (make release-check) or when the owner asks for
+# them, not for a commit or a push. GitHub Actions only releases. See docs/RELEASING.md.
 # -----------------------------------------------------------------------------
 
 GITLEAKS ?= gitleaks
@@ -91,29 +94,34 @@ PRE_COMMIT ?= pre-commit
 ACT ?= act
 ACT_IMAGE ?= catthehacker/ubuntu:act-24.04
 ACT_EVENT ?= workflow_dispatch
-ACT_JOB ?= verify
+ACT_JOB ?= prepare
 ACT_ARGS ?=
+# Generated folders that Git ignores; trivy would search them.
 TRIVY_SKIP := --skip-dirs node_modules --skip-dirs dist --skip-dirs src-tauri/target --skip-dirs src-tauri/gen \
 	--skip-dirs .venv
 AUDIT_LABEL := com.devsolux.iptv.audit
 AUDIT_PLIST := $(HOME)/Library/LaunchAgents/$(AUDIT_LABEL).plist
 AUDIT_LOG ?= $(HOME)/Library/Logs/iptv-audit.log
+# A missing tool stops the command instead of skipping the check.
+need = @command -v $(1) >/dev/null 2>&1 || { echo "error: $(1) is missing: $(2)"; exit 1; }
 
 .PHONY: ci lint-python build-native build-android-debug security secrets trivy lint-workflows audit \
-	hooks act schedule-audit unschedule-audit
+	release-check release-tag hooks act schedule-audit unschedule-audit
 
-# What the hosted push/pull-request workflow used to run, on this machine and in this order,
-# starting like it from a clean install of the committed lockfiles.
+# Formatting, linting, types, all tests and a build, from a clean install of the lockfiles. With CI
+# the browser tests start their own server instead of testing whatever listens on port 1420.
 ci:
-	$(MAKE) install
+	$(MAKE) verify-release
+	$(MAKE) deps
 	$(MAKE) check
 	$(MAKE) lint-python
 	$(MAKE) test-sql test-tools
 	$(MAKE) build-web
-	$(MAKE) test-e2e
+	CI=1 $(MAKE) test-e2e
 	$(MAKE) build-native
-# ruff and mypy at the versions pinned in pyproject.toml and uv.lock; uv creates .venv on demand.
+# ruff and mypy at the versions pinned in pyproject.toml and uv.lock.
 lint-python:
+	$(call need,$(UV),brew install uv)
 	$(UV) run --frozen ruff check tests
 	$(UV) run --frozen ruff format --check tests
 	$(UV) run --frozen mypy
@@ -130,27 +138,48 @@ security:
 	$(MAKE) secrets
 	$(MAKE) trivy
 	$(MAKE) lint-workflows
-# Whole git history; the pre-commit hook scans each staged change before it lands.
+# The whole Git history. It never shows the secret it found.
 secrets:
-	$(GITLEAKS) git --redact --no-banner -v .
-# Lockfile vulnerabilities and secrets in the working tree. No container image is built here.
+	$(call need,$(GITLEAKS),brew install gitleaks)
+	$(GITLEAKS) git --redact --no-banner .
+# The project has no container image, so there is no trivy image.
 trivy:
-	$(TRIVY) fs --quiet --scanners vuln,secret $(TRIVY_SKIP) --severity HIGH,CRITICAL --exit-code 1 .
+	$(call need,$(TRIVY),brew install trivy)
+	$(TRIVY) fs --quiet --scanners vuln,misconfig $(TRIVY_SKIP) --severity HIGH,CRITICAL --exit-code 1 .
 # zizmor adds its online audits (impostor commits, known-vulnerable actions) when GH_TOKEN is set.
 lint-workflows:
+	$(call need,$(ACTIONLINT),brew install actionlint)
+	$(call need,$(ZIZMOR),brew install zizmor)
 	$(ACTIONLINT)
 	$(ZIZMOR) .github/workflows
-# Advisory databases change without a commit here: RustSec and the npm registry, network required.
+# Fails for a known vulnerability. An outdated version alone is only reported.
 audit:
+	$(call need,cargo-audit,cargo install cargo-audit --locked)
+	$(call need,$(UV),brew install uv)
 	$(CARGO) audit --file src-tauri/Cargo.lock
-	$(NPM) audit --audit-level=high
+	$(NPM) audit
+	$(UV) audit --frozen
+	$(NODE) scripts/outdated.mjs
+# Everything once, for one commit. The result is kept in the Git folder for make release-tag.
+release-check:
+	$(NODE) scripts/release.mjs ready
+	$(MAKE) ci
+	$(MAKE) security
+	$(MAKE) audit
+	$(NODE) scripts/release.mjs passed
+# Creates the tag of the version in package.json and pushes nothing.
+release-tag:
+	@$(NODE) scripts/release.mjs tag
 hooks:
+	$(call need,$(PRE_COMMIT),brew install pre-commit)
 	$(PRE_COMMIT) install --install-hooks
-# Simulates one releases.yml job in Docker (amd64 under emulation), for workflow changes only.
+# Tries one Linux job of a changed release.yml in Docker (amd64 under emulation). It gets no secret.
 act:
-	$(ACT) $(ACT_EVENT) -W .github/workflows/releases.yml -j $(ACT_JOB) \
+	$(call need,$(ACT),brew install act)
+	@case "$(ACT_JOB)" in sign|publish) echo "error: act never runs $(ACT_JOB)"; exit 1;; esac
+	$(ACT) $(ACT_EVENT) -W .github/workflows/release.yml -j $(ACT_JOB) --secret-file /dev/null \
 		--container-architecture linux/amd64 -P ubuntu-24.04=$(ACT_IMAGE) $(ACT_ARGS)
-# Weekly launchd job (Monday 09:00) running make audit security; it replaces a cron workflow.
+# Only if the owner wants it: a launchd job that runs make audit every Monday at 09:00.
 schedule-audit:
 	@test "$$(uname -s)" = Darwin || { echo "error: launchd scheduling needs macOS"; exit 1; }
 	@mkdir -p "$(dir $(AUDIT_PLIST))" "$(dir $(AUDIT_LOG))"
@@ -331,5 +360,5 @@ github-bootstrap:
 github-allow-action: github-check ## Repo setting: read-only default GITHUB_TOKEN; allow Actions to create and approve PRs
 	gh api -X PUT repos/$(GITHUB_FULL)/actions/permissions/workflow -f default_workflow_permissions=read -F can_approve_pull_request_reviews=true
 
-github-run-workflow: github-check ## Dispatch releases.yml: verify the committed graph, build desktop + Android, sign; artifacts stay in Actions
-	gh workflow run releases.yml --repo $(GITHUB_FULL)
+github-run-workflow: github-check ## Dry run of release.yml on main: builds, signs and checks everything, publishes nothing (uses GitHub minutes)
+	gh workflow run release.yml --repo $(GITHUB_FULL)

@@ -28,13 +28,13 @@ Ionic 9 components keep their own browser requirements; those are not downlevele
 | Fire TV Stick Lite (2020) | Fire OS 7 / API 28 / ARMv7 app, 1 GB RAM | Not tested; primary low-memory target |
 | Fire TV Stick 4K Max, second generation (2023) | Fire OS 8 / API 30 / ARMv7 app | Not tested |
 | Other compatible Android devices | ARMv7 or ARM64 | Not tested |
-| macOS | Configured minimum 13.3; Apple Silicon and Intel | Not compiled/tested |
-| Windows | x64, MSVC/WebView2 | Not compiled/tested |
-| Linux | x64, WebKitGTK/GStreamer | Not compiled/tested |
+| macOS | Minimum 13.3; Apple silicon and Intel | Apple silicon: built, packed and started. Intel: a release run builds and starts it |
+| Windows | x64 and arm64, WebView2 | A release run builds, installs, updates, starts and removes both. No device test |
+| Linux | x86_64 and aarch64, glibc 2.39 or newer; WebKitGTK and GStreamer are in the AppImage | aarch64: built, packed and started in containers of Debian 13, Fedora 45 and AlmaLinux 10. A release run does this for both. No device test |
 
 Device specifications: [Amazon's official Fire TV specification tables](https://developer.amazon.com/docs/device-specs/device-specifications-fire-tv-streaming-media-player.html). Products using Vega OS are outside this Android/Fire OS project.
 
-Native Media3 uses the platform decoders; it does not guarantee every codec/profile/level. There is no universal hardware-acceleration flag that substitutes for playback profiling. Linux/browser engines additionally depend on installed system codecs and media APIs.
+Native Media3 uses the platform decoders; it does not guarantee every codec/profile/level. There is no universal hardware-acceleration flag that substitutes for playback profiling. The Linux AppImage brings its GStreamer codecs along; browser engines depend on installed system codecs and media APIs.
 
 ## Implemented playback scope
 

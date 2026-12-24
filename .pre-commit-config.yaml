@@ -1,39 +1,37 @@
-# Local git gates that replace the hosted push and pull-request workflow (docs/BUILDING.md).
-# Hooks run tools installed on this machine; pre-commit itself downloads nothing. The Python
-# hooks run ruff and mypy from the uv environment that uv.lock pins.
-# Install both stages once with `make hooks`.
+# Formats and lints what is being committed and looks for secrets, in seconds and without network.
+# Tests, builds and the full checks run once before a release (docs/RELEASING.md).
+# `make install` installs the hook. The tools come from this computer, npm ci and uv.lock.
 minimum_pre_commit_version: '3.2.0'
-default_install_hook_types: [pre-commit, pre-push]
+default_install_hook_types: [pre-commit]
 default_stages: [pre-commit]
 repos:
   - repo: local
     hooks:
-      # pre-commit: fast checks on what is being committed.
       - id: gitleaks
         name: gitleaks (staged changes)
-        entry: gitleaks git --pre-commit --staged --redact --no-banner -v
+        entry: gitleaks git --pre-commit --staged --redact --no-banner .
         language: system
         pass_filenames: false
       - id: biome
         name: biome check
         # The local binary from npm ci; `npx biome` would resolve an unrelated `biome` package.
-        entry: node_modules/.bin/biome check --no-errors-on-unmatched --files-ignore-unknown=true
+        entry: node_modules/.bin/biome check --write --no-errors-on-unmatched --files-ignore-unknown=true
         language: system
         types_or: [javascript, jsx, ts, tsx, json, css]
       - id: rustfmt
-        name: cargo fmt --check
-        entry: cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
+        name: cargo fmt
+        entry: cargo fmt --manifest-path src-tauri/Cargo.toml --all
         language: system
         files: \.rs$
         pass_filenames: false
       - id: ruff
-        name: ruff check and format --check
-        entry: sh -c 'uv run --frozen ruff check "$@" && uv run --frozen ruff format --check "$@"' --
+        name: ruff check and format
+        entry: sh -c 'uv run --frozen --offline ruff check "$@" && uv run --frozen --offline ruff format "$@"' --
         language: system
         types: [python]
       - id: mypy
         name: mypy
-        entry: uv run --frozen mypy
+        entry: uv run --frozen --offline mypy
         language: system
         types: [python]
         pass_filenames: false
@@ -50,21 +48,6 @@ repos:
         files: ^\.github/workflows/.*\.ya?ml$
       - id: zizmor
         name: zizmor
-        entry: zizmor
+        entry: zizmor --offline
         language: system
         files: ^\.github/workflows/.*\.ya?ml$
-      # pre-push: what a push used to start on GitHub-hosted runners.
-      - id: test-suites
-        name: make check test-sql test-tools test-e2e
-        entry: make check test-sql test-tools test-e2e
-        language: system
-        pass_filenames: false
-        always_run: true
-        stages: [pre-push]
-      - id: trivy
-        name: trivy fs (HIGH, CRITICAL)
-        entry: make trivy
-        language: system
-        pass_filenames: false
-        always_run: true
-        stages: [pre-push]

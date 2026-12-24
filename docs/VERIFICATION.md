@@ -533,7 +533,7 @@ Environment: macOS on Apple silicon, Node 24.24.0, Rust 1.100.1, `/bin/bash` 3.2
 
 | Check | Result |
 | --- | --- |
-| The decision step with all 32 combinations of set and empty secrets | As in the table of [building](BUILDING.md#release-ownership); 28 half sets fail and name the secrets |
+| The decision step with all 32 combinations of set and empty secrets | As in the table of [releasing](RELEASING.md#signing); 28 half sets fail and name the secrets |
 | The certificate step under bash 3.2 with a stand-in for `security` | One Developer ID of the team is used; another team, no, two or a development identity and a broken file fail; without a certificate no keychain is touched |
 | The signature step with a stand-in for `codesign` | Another team, no hardened runtime, no timestamp, a broken signature and a second application fail |
 | The notarization step with stand-ins for `xcrun`, `codesign` and `spctl` | Accepted: image and application stapled and checked; a refusal, no answer and a refusal by Gatekeeper fail the step |
@@ -543,6 +543,57 @@ Environment: macOS on Apple silicon, Node 24.24.0, Rust 1.100.1, `/bin/bash` 3.2
 | `make security`, and zizmor with its online audits | Passed: no leak, no HIGH or CRITICAL trivy finding, actionlint and zizmor clean |
 
 Not executed: a run of `releases.yml`; Developer ID signing and notarization with real credentials; a universal build, because the `x86_64-apple-darwin` target is not installed here (`lipo` was replaced by a stand-in for the collect step); the Linux, Windows and Android builds.
+
+## Release contract, version 5 (December 24, 2026)
+
+One workflow, `release.yml`, replaces `releases.yml`. It builds six native targets, signs every file with Sigstore and publishes in one step. All other checks run locally, once before a release ([releasing](RELEASING.md)). The universal Mac app, the `.deb`, `.rpm` and `.msi` packages, the Android job and the pre-push hook are gone.
+
+Where the checks of the old workflow and hooks are now:
+
+| Before | Now |
+| --- | --- |
+| `releases.yml`, exact pins and lockfiles | `make verify-release`, part of `make ci`; also before each build of a release |
+| `releases.yml` job `verify`: project checks, Python linters, SQL and tool suites, browser tests | `make ci` |
+| `releases.yml`, identity and version | `make verify-source`, `make release-check` and the job `prepare` |
+| `releases.yml`, architecture, signature and names of the desktop packages | `scripts/release-macos.mjs`, `release-windows.mjs`, `release-linux.mjs` and `release.mjs files` |
+| `releases.yml`, Android packages | `make build-android`, by hand |
+| pre-push hook `test-suites` | `make ci` |
+| pre-push hook `trivy` | `make security`. Its search for secrets in the working tree is left to gitleaks |
+
+Environment: macOS on Apple silicon, Node 24.24.0, Rust 1.100.1, Python 3.12.16, Docker with linux/arm64 containers. Other builds kept the computer busy (load average 50 to 90 on 10 cores), so the times are upper limits.
+
+| Check | Result |
+| --- | --- |
+| `make security` | Passed: no leak in the history, no HIGH or CRITICAL trivy finding, actionlint and zizmor clean |
+| `make audit` | Passed: no known vulnerability in the npm, Cargo and Python packages. It lists four newer versions: `@ionic/react`, `vite`, `uuid`, `thiserror` |
+| Pre-commit hook on 14 changed files | Passed in 6.9 s |
+| `make act`: the job `prepare` as a dry run, without secrets | Passed |
+| Steps of `sign` and `publish`, signing plan, Apple's tools, Azure and `gh` with stand-ins (`tests/tools/test_release*.py`) | Passed: every signing case, every failure listed in the contract, and no release after a manual start |
+| Mac app for Apple silicon: `tauri build`, `tauri bundle`, then `release-macos.mjs sign`, `pack` and `check` without secrets | Passed on the unpacked copy: archive, bundle ID, version, minimum macOS, architecture and signature. It started with a temporary home folder and ended cleanly. The list of keychains did not change |
+| Windows installer: Tauri's NSIS script with `hooks.nsh` around an empty program, compiled in Linux | Compiles; the installer asks for no administrator rights. It was not run |
+| SoluxHub's own check `a_finished_package_is_accepted` on that Mac package, with a stand-in for Sigstore | Accepted and installed into a temporary folder |
+| `make release-check` in a temporary copy with version 1.1.2 | Passed. `make ci` took 33 minutes with an empty build cache on the busy computer: exact pins, source rules, types, Biome, unit tests, rustfmt, Clippy, 43 Rust tests (4 live checks ignored), ruff, mypy, 12 SQLite and 59 tool tests, web build, 8 browser tests, native build |
+| `make release-tag` in that copy | Creates `v1.1.2` on the checked commit. Refuses without a passed check, after a failed one, with an uncommitted file, on a later commit and a second time |
+
+The first `make release-check` found a regression of this change: a missing lockfile was reported as a raw file error. The version check now looks for the lockfiles first.
+
+The Linux arm64 AppImage was built and packed with the commands of the workflow in a linux/arm64 Ubuntu 24.04 container, then started with `scripts/start-appimage.sh`. This found four defects, now fixed:
+
+- linuxdeploy leaves out libraries that it expects on every computer. On Debian 13 and AlmaLinux 10 the app did not start at all (`libgpg-error.so.0`), on Fedora 45 it opened no window (`libGLESv2.so.2`). `release-linux.mjs` adds these libraries now.
+- The GStreamer plugin for FFmpeg (`libgstlibav.so`) did not load without `libasound.so.2`, which is included as well now.
+- The window had the class `iptv` instead of `com.devsolux.iptv`, so a desktop could not match it to the menu entry of SoluxHub.
+- The app showed the fixed text `1.0` as its version. It now takes the version from `package.json`.
+
+| Check | Result |
+| --- | --- |
+| `release-linux.mjs bundle` and `check`, `release.mjs files` for linux-aarch64 | Passed, 161,253,896 bytes |
+| `start-appimage.sh` on Debian 13, Fedora 45 and AlmaLinux 10, arm64, with nothing installed but graphics drivers, `libX11-xcb` and a font | On all three the window with the ID `com.devsolux.iptv` opened, the page process ran, and closing the window ended the app with code 0. 68 s for all three |
+| `cargo clippy -p iptv` on Linux, for the code that only Linux compiles | Passed |
+| Picture of the window on Debian 13 and Fedora 45 | Text, icons and layout are complete. This package still showed `1.0` |
+
+One packing attempt stopped with `failed to run linuxdeploy` without a reason in its output; the next six passed. The cause is not known. The script now runs the bundler with `--verbose`, so a failure shows its reason. The bundled fontconfig is older than the font rules of Fedora 45 and prints warnings about the ones it does not know. The MIDI plugin does not load without JACK; the app does not use it.
+
+Not executed: a run of `release.yml` on GitHub, and with it Developer ID signing, notarization, Azure signing, Sigstore, the Intel Mac app, the x86_64 AppImage and both Windows installers. Playback in the AppImage was not tried, and neither was a Linux computer with a real desktop or with Wayland.
 
 ## Defects found by this verification
 
@@ -558,7 +609,7 @@ Running the real toolchain for the first time exposed defects that are now fixed
 
 ## Not executed / not established
 
-Installation-signed Android packages (no signing secrets are configured, so the release carries `unsigned` APK/AAB files) and installing them on a device; macOS Developer ID signing and notarization (the `.dmg` is ad-hoc signed and needs `xattr -cr`); Windows Authenticode (the release workflow supports all three since December 4, 2026, but the `signing` environment holds no credentials and the signing paths have not run); release packages for commits after `750808b`; real streaming, decoder and hardware-acceleration behavior; Fire OS 6/7/8 devices, 60 fps, memory, thermal and long-session behavior; dependency license review.
+Signed Android packages and installing them on a device; macOS Developer ID signing and notarization, Windows Authenticode and the Windows installers (the `signing` environment holds no credentials, and `release.yml` has not run on GitHub yet); real streaming, decoder and hardware-acceleration behavior; Fire OS 6/7/8 devices, 60 fps, memory, thermal and long-session behavior; dependency license review.
 
 ## Open items
 
@@ -566,7 +617,7 @@ Installation-signed Android packages (no signing secrets are configured, so the 
 - Release run 38437449018 (`v1.0.0`) failed on the macOS `lipo` check and the Android `platforms;android-37` install; fixed on October 13, 2026 (see "Release workflow repair"). Resolved: release run 38444833311 for `v1.0.0` completed green the same day (see "Workflow update").
 - Resolved on December 4, 2026: `npm audit` no longer reports the `minimatch` advisory GHSA-g3hv-75wg-m249, and `make audit` passes since `cookie` 0.18.3 and `url` 2.5.9 fixed RUSTSEC-2026-0594 and RUSTSEC-2026-0592 (see "Dependency and runtime upgrade").
 - Tauri 2.13 changed Android back handling; check Back on a device and run `make build-android-debug` before the next release.
-- Outside CI, `make test-e2e` and the pre-push hook reuse any server already listening on port 1420, even another project's.
+- `make test-e2e` on its own reuses any server already listening on port 1420, even another project's. `make ci` starts its own and fails if the port is taken.
 
 ## Release acceptance checklist
 

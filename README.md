@@ -4,7 +4,7 @@
 
 A unified Ionic React / Tauri 2 application for live TV: bring your own M3U playlists and XMLTV guides, or build a library from the public [iptv-org](https://github.com/iptv-org/iptv) datasets. Catalogue processing, persistence, credentials, network policy, artwork and playback authorization belong to Rust; the UI owns presentation and remote interaction. Desktop and Android/Fire TV share one code base.
 
-> **Delivery status:** verified source, not a certified release. The dependency graph is committed and pinned; type checking, linting, the Rust, frontend, SQL, tooling and browser suites, native builds on Linux, macOS and Windows and the live relay checks pass, and the release workflow builds and Sigstore-signs Linux, Windows, macOS and Android packages. Operating-system signing (Apple notarization, Windows Authenticode, Android release keys), installation on Fire OS devices and native playback of every stream type have not been verified. Read [verification](docs/VERIFICATION.md) and [compatibility](docs/COMPATIBILITY.md) before release.
+> **Delivery status:** verified source, not a certified release. The dependency graph is committed and pinned; type checking, linting, the Rust, frontend, SQL, tooling and browser suites, native builds and the live relay checks pass. Releases for Linux, macOS and Windows are built and signed by the [release workflow](docs/RELEASING.md). Apple's notarization, Authenticode, installation on Fire OS devices and native playback of every stream type have not been verified. Read [verification](docs/VERIFICATION.md) and [compatibility](docs/COMPATIBILITY.md) before release.
 
 ## What it does
 
@@ -19,26 +19,30 @@ Source URLs, headers and stream secrets are sealed with XChaCha20-Poly1305 under
 
 ## Installing a release
 
-[Releases](https://github.com/devsolux/iptv/releases) carry Linux, Windows, macOS and Android packages, a `SHA256SUMS` manifest and a keyless Sigstore bundle for every file. The release workflow adds Apple Developer ID signing, notarization, Windows Authenticode and Android release signing when their credentials are configured (see [building](docs/BUILDING.md#release-ownership)); until then, and always for Linux, the Sigstore bundle is the only proof of origin, so verify a download before you trust it (Cosign 3):
+SoluxHub, the launcher from DevSolux, installs and updates IPTV on macOS, Linux and Windows. To install by hand, download the file for your computer from the [release page](https://github.com/devsolux/iptv/releases/latest). IPTV contains no updater, so download newer versions there as well.
+
+| System | File |
+| --- | --- |
+| macOS 13.3 or newer | `.dmg`, `aarch64` for Apple silicon or `x86_64` for Intel. Open it and drag **IPTV** to Applications |
+| Windows 10 or newer | `.exe`, `x64` for Intel and AMD or `arm64`. It installs for the current user and needs no administrator rights |
+| Linux with glibc 2.39 or newer | `.AppImage`, `x86_64` or `aarch64`. Make it executable (`chmod +x`) and start it |
+
+The text of each release says how its files are signed and how to open them for the first time. Every file has a Sigstore signature. It proves that the release workflow of this repository made the file. Check it with [cosign](https://docs.sigstore.dev/cosign/system_config/installation/) 3, here for version 1.2.3:
 
 ```sh
-cosign verify-blob --bundle IPTV-1.1.1-macos-universal.dmg.sigstore.json \
-  --certificate-identity-regexp '^https://github\.com/devsolux/iptv/\.github/workflows/releases\.yml@' \
+cosign verify-blob --bundle IPTV-1.2.3-macos-aarch64.dmg.sigstore.json \
+  --certificate-identity https://github.com/devsolux/iptv/.github/workflows/release.yml@refs/tags/v1.2.3 \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  IPTV-1.1.1-macos-universal.dmg
+  IPTV-1.2.3-macos-aarch64.dmg
 ```
 
-- **macOS (universal: Apple silicon and Intel, macOS 13.3 or newer).** SoluxHub, the DevSolux launcher for the Mac, installs IPTV and its updates from the `.app.tar.gz` after checking its signature. To install by hand, open the `.dmg` and drag **IPTV** to Applications. A notarized release then opens normally. Any other release is **not notarized** (the workflow run summary says how it was signed), so Gatekeeper reports "IPTV is damaged and can't be opened" or blocks it. In that case clear the quarantine attributes once in Terminal; you **must** do this before the first launch and again after every version you install by hand:
+A Mac app that is not notarized is blocked by macOS after a download. Check the file as above, move the app to Applications and run this once:
 
-  ```sh
-  xattr -cr /Applications/IPTV.app
-  ```
+```sh
+xattr -cr /Applications/IPTV.app
+```
 
-  Using the `.app.tar.gz` instead, run `xattr -cr` on the extracted `IPTV.app`. Prefix the command with `sudo` if macOS reports a permission error. Only do this for a download you verified: it removes the protection macOS applies to files from the internet.
-- **Windows.** Installers built without an Authenticode certificate are unsigned; SmartScreen then asks for confirmation (**More info → Run anyway**).
-- **Linux.** Make the AppImage executable (`chmod +x`), or install the `.deb` or `.rpm`.
-- **Android and Fire TV.** Packages named `unsigned` cannot be installed; they are produced when the `signing` environment has no Android signing secrets (see [building](docs/BUILDING.md#release-ownership)).
-- **Updates.** IPTV contains no updater. On the Mac SoluxHub installs new versions; elsewhere download the new version from the release page.
+Versions up to 1.1.1 have other files and another workflow name, `releases.yml`. Uninstall an older IPTV for Windows first if it came from an `.msi`. Packages for Android and Fire TV are not part of the releases on GitHub.
 
 ## First build
 
@@ -67,10 +71,10 @@ The application opens straight into the library. On the Sources page choose **Ow
 | `src-tauri/src/` | Tauri commands and application lifecycle |
 | `src-tauri/crates/iptv-core/` | Streaming parsers, iptv-org selection and serializer, SQLite generations, sealed key store, network policy, artwork cache and the media relay |
 | `src-tauri/plugins/player/` | Android Media3 bridge and native TV player |
-| `scripts/`, `Makefile` | Explicit dependency/bootstrap, platform configuration and safe build/cleanup tasks |
+| `scripts/`, `Makefile` | Explicit dependency/bootstrap, platform configuration, safe build/cleanup tasks and the steps of a release |
 | `tests/` | Frontend unit tests, SQL invariants, Rust integration tests (including ignored live network checks) and browser specifications |
-| `docs/` | Architecture, security, building, compatibility, migration and verification status |
-| `.github/workflows/` | `releases.yml` only: signed packages on dispatch or a published release. CI runs locally (`Makefile`, `.pre-commit-config.yaml`) |
+| `docs/` | Architecture, security, building, releasing, compatibility, migration and verification status |
+| `.github/workflows/` | `release.yml` only: it builds, signs and publishes a release from a tag |
 
 ## Common commands
 
@@ -79,15 +83,11 @@ make build                  # Current-host desktop build
 make android-init           # Generate/configure the Android host once
 make dev-android            # Connected Android development device
 make build-android          # ARMv7 and ARM64 Android packages
-make build-macos-universal  # Both Mac architectures, on macOS
 make test                   # Dependency-free frontend unit tests
 make test-sql               # SQLite invariant tests, Python 3.12+ required
 make test-tools             # Build-tool safety tests, Python 3.12+ required
 make test-e2e               # Requires installed Playwright browser
-make ci                     # Full local CI, run before pushing
-make security               # gitleaks, trivy, actionlint and zizmor
-make audit                  # RustSec and npm advisories (network)
-make hooks                  # Install the pre-commit and pre-push gates
+make hooks                  # Install the pre-commit hook
 make clean                  # Known generated outputs only
 ```
 
@@ -97,16 +97,16 @@ The live network checks (iptv-org datasets, a relayed public stream, an imported
 cargo test --manifest-path src-tauri/Cargo.toml -p iptv-core --test core -- --ignored live_
 ```
 
-No command deploys, publishes, creates signing keys or erases application user data. `clean` retains source, dependency locks, credentials and native source configuration.
+`make release-check` runs all checks once before a release. No command deploys, publishes, creates signing keys or erases application user data. `clean` retains source, dependency locks, credentials and native source configuration.
 
-## Continuous integration
+## Checks and releases
 
-CI runs on the developer's machine, not on GitHub-hosted runners: no workflow runs on push, pull request or a schedule. `make ci` runs the source policy, typecheck, Biome, unit tests, rustfmt, Clippy and Rust tests, the SQL and tooling suites, the web build, the browser specifications and an unbundled Tauri build; `make build-android-debug` compiles the Media3 player plugin in a debug aarch64 APK. `make security` scans the git history with gitleaks, the lockfiles and working tree with trivy and the release workflow with actionlint and zizmor; `make audit` checks RustSec and npm advisories. `make hooks` installs the git gates from `.pre-commit-config.yaml`: gitleaks, Biome, rustfmt and the source policy before each commit, the test suites and trivy before each push. `make schedule-audit` runs `make audit security` weekly through launchd. See [Building](docs/BUILDING.md#local-ci-and-security-gates). The only workflow, `releases.yml`, runs on `workflow_dispatch` or a published release: it validates identity and pins, re-runs the checks, builds Linux, Windows, macOS universal and Android packages from the committed lockfiles, applies the operating-system signatures whose credentials the `signing` environment holds, signs every package with keyless Sigstore and attaches them to the release. Actions are pinned to the commit of their latest release; nothing in CI resolves or upgrades dependencies.
+While working, run the checks of the part you changed. The pre-commit hook formats, lints and looks for secrets in seconds; `make install` installs it. All checks together, `make release-check`, run once before a release. GitHub Actions only builds, signs and publishes releases. See [building](docs/BUILDING.md#which-checks-run-when) and [releasing](docs/RELEASING.md). [CHANGELOG.md](CHANGELOG.md) lists what changed.
 
 ## Important compatibility boundary
 
 This project follows the requested latest-stable dependency direction. The frontend build lowers syntax to Chromium 84 / Safari 14, own styles avoid features newer than flex `gap`, and Tailwind 4 is only a layered theme import, but Ionic components keep their own browser floors and Amazon publishes no WebView version per Fire OS release. **Fire OS 6/7/8 and 60 fps are acceptance targets, not verified support claims**; see [compatibility](docs/COMPATIBILITY.md) for the measures taken and the device tests that remain.
 
-[Architecture](docs/ARCHITECTURE.md) · [Building](docs/BUILDING.md) · [Security](docs/SECURITY.md) · [Compatibility and gaps](docs/COMPATIBILITY.md) · [Verification](docs/VERIFICATION.md) · [Migration](docs/MIGRATION.md) · [Agent guide](AGENTS.md)
+[Architecture](docs/ARCHITECTURE.md) · [Building](docs/BUILDING.md) · [Releasing](docs/RELEASING.md) · [Security](docs/SECURITY.md) · [Compatibility and gaps](docs/COMPATIBILITY.md) · [Verification](docs/VERIFICATION.md) · [Migration](docs/MIGRATION.md) · [Agent guide](AGENTS.md)
 
 The source code and documentation are released under the [MIT License](LICENSE), Copyright (c) DevSolux (www.devsolux.com). Packages built from this source carry the license text. The supplied application artwork and flags retain their existing rights; their provenance is recorded in [`public/ASSET_PROVENANCE.txt`](public/ASSET_PROVENANCE.txt), and redistribution rights must be confirmed before a public release. Channel artwork and streams fetched at run time belong to their broadcasters; using a source does not grant redistribution rights.

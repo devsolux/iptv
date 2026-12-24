@@ -73,12 +73,15 @@ export function clean(groups) {
     console.log(`Clean: ${path}`);
   }
 }
-export function verifyLocks() {
-  for (const file of ['package-lock.json', 'src-tauri/Cargo.lock'])
+function requireLocks() {
+  for (const file of ['package-lock.json', 'src-tauri/Cargo.lock', 'uv.lock'])
     if (!existsSync(join(root, file)))
       fail(
-        `${file} is missing. Run npm run bootstrap on a networked build machine, review and commit the generated locks.`,
+        `${file} is missing. Run ${file === 'uv.lock' ? 'uv lock' : 'npm run bootstrap'} on a networked build machine, review and commit it.`,
       );
+}
+export function verifyLocks() {
+  requireLocks();
   const pkg = json('package.json');
   for (const [name, version] of Object.entries({ ...pkg.dependencies, ...pkg.devDependencies })) {
     if (!/^\d+\.\d+\.\d+$/.test(version)) fail(`${name} is not pinned to a stable exact version.`);
@@ -98,24 +101,40 @@ export function verifyLocks() {
     'Dependency pins and lockfile presence: OK. Use npm ci and Cargo --locked for graph verification.',
   );
 }
+// package.json is the source of the version. These files repeat it, the lockfiles as well.
+export const versionCopies = [
+  ['src-tauri/tauri.conf.json', /^ {2}"version": "(.+)"/m],
+  ['src-tauri/Cargo.toml', /^version = "(.+)"/m],
+  ['src-tauri/crates/iptv-core/Cargo.toml', /^version = "(.+)"/m],
+  ['src-tauri/plugins/player/Cargo.toml', /^version = "(.+)"/m],
+  ['pyproject.toml', /^version = "(.+)"/m],
+  ['src/lib/contracts.ts', /version: z\.literal\('(.+)'\)/],
+  ['src/lib/preview.ts', /version: '(.+)'/],
+];
+const lockCopies = [
+  ['package-lock.json', /^ {2}"version": "(.+)"/m],
+  ['package-lock.json', /^ {6}"version": "(.+)"/m],
+  ['src-tauri/Cargo.lock', /^name = "iptv"\nversion = "(.+)"/m],
+  ['src-tauri/Cargo.lock', /^name = "iptv-core"\nversion = "(.+)"/m],
+  ['src-tauri/Cargo.lock', /^name = "tauri-plugin-iptv-player"\nversion = "(.+)"/m],
+  ['uv.lock', /^name = "iptv"\nversion = "(.+)"/m],
+];
+export function verifyVersions() {
+  requireLocks();
+  const { version } = json('package.json');
+  for (const [file, pattern] of [...versionCopies, ...lockCopies]) {
+    const found = pattern.exec(read(file))?.[1];
+    if (found !== version)
+      fail(`${file} has version ${found ?? 'missing'}, package.json has ${version}.`);
+  }
+}
 export function verifySource() {
   const pkg = json('package.json');
   const config = json('src-tauri/tauri.conf.json');
-  if (pkg.name !== 'iptv' || pkg.version !== '1.1.1' || !pkg.private)
-    fail('Unexpected npm project identity.');
-  if (
-    config.productName !== 'IPTV' ||
-    config.version !== '1.1.1' ||
-    config.identifier !== 'com.devsolux.iptv'
-  )
+  if (pkg.name !== 'iptv' || !pkg.private) fail('Unexpected npm project identity.');
+  if (config.productName !== 'IPTV' || config.identifier !== 'com.devsolux.iptv')
     fail('Unexpected native application identity.');
-  for (const file of [
-    'src-tauri/Cargo.toml',
-    'src-tauri/crates/iptv-core/Cargo.toml',
-    'src-tauri/plugins/player/Cargo.toml',
-    'pyproject.toml',
-  ])
-    if (!read(file).includes('version = "1.1.1"')) fail(`Version mismatch in ${file}`);
+  verifyVersions();
   const forbidden =
     /capacitor|cordova|redux|workbox|vite-plugin-pwa|react-router-dom|@ionic\/react-router|video\.js/;
   for (const name of Object.keys({ ...pkg.dependencies, ...pkg.devDependencies }))
@@ -196,29 +215,34 @@ const help = `IPTV — com.devsolux.iptv
 
 make doctor                 Inspect local tools; does not install anything
 make bootstrap              Explicitly resolve current stable dependencies and create locks
-make install                Install committed dependency graphs
+make install                Install committed dependency graphs and the pre-commit hook
 make dev / dev-web          Native desktop app / read-only browser fixture preview
 make android-init           Generate Tauri Android host; add scoped network/TV configuration
 make dev-android            Run Android development session
 make icons                  Rebuild every icon from src-tauri/icons/source (needs ImageMagick)
 make build / build-web      Current-host desktop package / frontend output
 make build-android          Build ARMv7 + ARM64 Android packages (no publishing)
-make build-macos-universal  Build both Mac architectures on macOS
 make fmt / check            Apply formatting / run non-mutating verification
 make test / test-rust       Frontend algorithm tests / Rust workspace tests
 make test-sql / test-e2e    SQL invariants / browser integration tests
 make verify-release        Check lockfiles and release metadata; not a certification
-make ci                     Local CI: check, lint-python, SQL/tool suites, web build, e2e, native build
 make build-android-debug    Debug aarch64 APK that compiles the Media3 player plugin
-make security / audit       gitleaks, trivy, actionlint, zizmor / RustSec and npm advisories
-make hooks                  Install the pre-commit and pre-push gates (needs pre-commit)
-make act                    Simulate a releases.yml job in Docker (ACT_JOB, default verify)
-make schedule-audit         Weekly launchd run of make audit security (macOS; unschedule-audit)
+make hooks                  Install the pre-commit hook (needs pre-commit)
+
+Full checks, only before a release or when the owner asks for them:
+make ci                     Formatting, linting, types, all tests, web and native build
+make security / audit       gitleaks, trivy, actionlint, zizmor / advisories and outdated versions
+make version VERSION=1.2.3  Set the version in every file
+make release-check          ci, security and audit for exactly this commit
+make release-tag            Create the tag after a passed release-check; pushes nothing
+make act                    Try a Linux job of release.yml in Docker (ACT_JOB, default prepare)
+make schedule-audit         Weekly launchd run of make audit (macOS; unschedule-audit)
+
 make clean[-web|-rust|-android]
                             Remove known outputs only; retain sources, locks and user data
 make clean-all              Run a full cleanup of local dependencies, caches and build outputs
 
-Equivalent npm commands work without Make. Prerequisites and signing: docs/BUILDING.md.`;
+Equivalent npm commands work without Make. Prerequisites: docs/BUILDING.md. Releases: docs/RELEASING.md.`;
 // Node realpaths the ESM entry but not argv[1]; compare real paths so a symlinked checkout
 // (for example macOS /var -> /private/var) runs the task instead of silently exiting 0.
 const invoked = process.argv[1] && existsSync(process.argv[1]) ? realpathSync(process.argv[1]) : '';
@@ -232,12 +256,7 @@ if (invoked && invoked === realpathSync(fileURLToPath(import.meta.url))) {
     else if (task === 'release') {
       verifySource();
       verifyLocks();
-      console.log(
-        'Metadata gate passed. Run make check, native builds, device tests and the release checklist.',
-      );
-    } else if (task === 'macos') {
-      if (process.platform !== 'darwin')
-        fail('Universal macOS packaging requires a macOS build host.');
+      console.log('Metadata gate passed. It checks no build, test or device.');
     } else if (task === 'clean') clean(['web', 'rust', 'android']);
     else if (task.startsWith('clean-')) clean([task.slice(6)]);
     else fail(`Unknown task: ${task}`);

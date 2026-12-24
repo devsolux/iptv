@@ -34,4 +34,4 @@ Android release network resources allow Java HTTP only to loopback; debug resour
 
 ## Reporting and release controls
 
-Do not log complete source/stream URLs, provider credentials, the profile key or relay tokens. Keep signing secrets outside the repository. No deployment, publication, signing-key generation or production-state changes occur in the build workflow. Run a dependency audit and an adversarial redirect/DNS/manifest/IPC review on the resolved dependency graph before distributing binaries.
+Do not log complete source/stream URLs, provider credentials, the profile key or relay tokens. Keep signing secrets outside the repository. The release workflow gives each secret only to the step that uses it, and the jobs that sign with Sigstore and publish run no code from the repository ([RELEASING.md](RELEASING.md)). Run a dependency audit and an adversarial redirect/DNS/manifest/IPC review on the resolved dependency graph before distributing binaries.

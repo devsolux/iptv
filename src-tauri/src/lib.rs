@@ -42,7 +42,7 @@ async fn worker<T: Send + 'static>(
 fn app_status() -> AppStatus {
     AppStatus {
         name: "IPTV",
-        version: "1.1.1",
+        version: env!("CARGO_PKG_VERSION"),
         identifier: "com.devsolux.iptv",
         native_player: cfg!(target_os = "android"),
     }

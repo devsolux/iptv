@@ -8,11 +8,9 @@
   <key>ProgramArguments</key>
   <array>
     <string>/usr/bin/make</string>
-    <string>-k</string>
     <string>-C</string>
     <string>@REPO@</string>
     <string>audit</string>
-    <string>security</string>
   </array>
   <key>EnvironmentVariables</key>
   <dict>
