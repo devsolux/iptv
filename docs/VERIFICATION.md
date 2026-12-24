@@ -517,6 +517,33 @@ The Rust core, the Tauri host, the Android plugin and the React UI were read aga
 
 Not executed: playback of a Low-Latency HLS, Unified Streaming DASH or gzip-encoded stream, artwork from a LAN host, the Linux and Windows builds, any device.
 
+## Three signing cases and the SoluxHub package (December 24, 2026)
+
+SoluxHub, the DevSolux launcher for the Mac, installs IPTV and its updates from `IPTV-<version>-macos-universal.app.tar.gz` and its Sigstore bundle. The release workflow follows its contract:
+
+- `prepare` decides from the five Apple secrets how the Mac app is signed: with the Apple ID and the certificate notarized, with the certificate alone signed by the Developer ID but not notarized (refused before), without a certificate ad-hoc. Half a set stops the run before anything is built. The App Store Connect key and `APPLE_SIGNING_IDENTITY` are no longer read; the identity comes from the certificate, which must belong to the team `BJN7MCFNM8`.
+- `codesign --verify --deep --strict` checks the application in every run, not only before a notarization. With a certificate the team, the hardened runtime and the timestamp are checked too.
+- The package is made with `COPYFILE_DISABLE=1`, so macOS adds no hidden `._` files.
+- Cosign is pinned to v3.1.7 instead of being resolved in each run. All other action pins were already the latest releases, checked through the GitHub API.
+- Only the tag `v<version>` is accepted, no longer the bare version. On the release, bundles are uploaded before the packages they belong to.
+
+The application contained no updater: no plugin, command, permission, key or endpoint names one.
+
+Environment: macOS on Apple silicon, Node 24.24.0, Rust 1.100.1, `/bin/bash` 3.2.57 (the macOS runner's shell).
+
+| Check | Result |
+| --- | --- |
+| The decision step with all 32 combinations of set and empty secrets | As in the table of [building](BUILDING.md#release-ownership); 28 half sets fail and name the secrets |
+| The certificate step under bash 3.2 with a stand-in for `security` | One Developer ID of the team is used; another team, no, two or a development identity and a broken file fail; without a certificate no keychain is touched |
+| The signature step with a stand-in for `codesign` | Another team, no hardened runtime, no timestamp, a broken signature and a second application fail |
+| The notarization step with stand-ins for `xcrun`, `codesign` and `spctl` | Accepted: image and application stapled and checked; a refusal, no answer and a refusal by Gatekeeper fail the step |
+| `tauri build --target aarch64-apple-darwin --bundles app,dmg`, ad-hoc | Passed; the signature is intact and has the hardened runtime |
+| The workflow's own signature and collect steps on that build, then SoluxHub's package check | Accepted: bundle ID, version, one `IPTV.app`, no hidden files |
+| `make ci` | Passed: source policy, typecheck, Biome, 21 unit tests, rustfmt, Clippy, 43 Rust tests (4 live checks ignored), ruff and mypy, 12 SQLite and 10 build-tool tests, web build, 8 Playwright specifications, macOS arm64 release binary |
+| `make security`, and zizmor with its online audits | Passed: no leak, no HIGH or CRITICAL trivy finding, actionlint and zizmor clean |
+
+Not executed: a run of `releases.yml`; Developer ID signing and notarization with real credentials; a universal build, because the `x86_64-apple-darwin` target is not installed here (`lipo` was replaced by a stand-in for the collect step); the Linux, Windows and Android builds.
+
 ## Defects found by this verification
 
 Running the real toolchain for the first time exposed defects that are now fixed and covered:

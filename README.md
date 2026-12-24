@@ -19,7 +19,7 @@ Source URLs, headers and stream secrets are sealed with XChaCha20-Poly1305 under
 
 ## Installing a release
 
-[Releases](https://github.com/devsolux/iptv/releases) carry Linux, Windows, macOS and Android packages, a `SHA256SUMS` manifest and a keyless Sigstore bundle for every file. The release workflow adds Apple Developer ID signing with notarization, Windows Authenticode and Android release signing when their credentials are configured (see [building](docs/BUILDING.md#release-ownership)); until then, and always for Linux, the Sigstore bundle is the only signature, so verify a download before you trust it (Cosign 3):
+[Releases](https://github.com/devsolux/iptv/releases) carry Linux, Windows, macOS and Android packages, a `SHA256SUMS` manifest and a keyless Sigstore bundle for every file. The release workflow adds Apple Developer ID signing, notarization, Windows Authenticode and Android release signing when their credentials are configured (see [building](docs/BUILDING.md#release-ownership)); until then, and always for Linux, the Sigstore bundle is the only proof of origin, so verify a download before you trust it (Cosign 3):
 
 ```sh
 cosign verify-blob --bundle IPTV-1.1.1-macos-universal.dmg.sigstore.json \
@@ -28,7 +28,7 @@ cosign verify-blob --bundle IPTV-1.1.1-macos-universal.dmg.sigstore.json \
   IPTV-1.1.1-macos-universal.dmg
 ```
 
-- **macOS (universal: Apple silicon and Intel, macOS 13.3 or newer).** A notarized release opens normally. Without Apple credentials the app is ad-hoc signed and **not notarized** (the workflow run summary says which), so Gatekeeper reports "IPTV is damaged and can't be opened" or blocks it as coming from an unidentified developer. Open the `.dmg`, drag **IPTV** to Applications, then clear the quarantine attributes once in Terminal; you **must** do this before the first launch and again after every update:
+- **macOS (universal: Apple silicon and Intel, macOS 13.3 or newer).** SoluxHub, the DevSolux launcher for the Mac, installs IPTV and its updates from the `.app.tar.gz` after checking its signature. To install by hand, open the `.dmg` and drag **IPTV** to Applications. A notarized release then opens normally. Any other release is **not notarized** (the workflow run summary says how it was signed), so Gatekeeper reports "IPTV is damaged and can't be opened" or blocks it. In that case clear the quarantine attributes once in Terminal; you **must** do this before the first launch and again after every version you install by hand:
 
   ```sh
   xattr -cr /Applications/IPTV.app
@@ -38,6 +38,7 @@ cosign verify-blob --bundle IPTV-1.1.1-macos-universal.dmg.sigstore.json \
 - **Windows.** Installers built without an Authenticode certificate are unsigned; SmartScreen then asks for confirmation (**More info → Run anyway**).
 - **Linux.** Make the AppImage executable (`chmod +x`), or install the `.deb` or `.rpm`.
 - **Android and Fire TV.** Packages named `unsigned` cannot be installed; they are produced when the `signing` environment has no Android signing secrets (see [building](docs/BUILDING.md#release-ownership)).
+- **Updates.** IPTV contains no updater. On the Mac SoluxHub installs new versions; elsewhere download the new version from the release page.
 
 ## First build
 

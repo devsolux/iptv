@@ -58,9 +58,14 @@ routing and D-pad focus. Media bytes never cross JSON IPC; the UI only receives 
   only on the job that needs them, every action pinned to a full commit SHA, one concurrency
   group.
 - Signing secrets (Apple, Windows, Android) are read only by the build jobs that run in the
-  `signing` environment; each set is all-or-nothing, and an empty set falls back to the
-  unsigned or ad-hoc package. Keyless Cosign signs every package in every run and is never
-  made conditional: it is the only signature for Linux and for that fallback.
+  `signing` environment; `prepare` sees only which Apple secrets are set. Each set is
+  all-or-nothing, and an empty set falls back to the unsigned or ad-hoc package. For Apple there
+  are five names and three cases, and no others (`docs/BUILDING.md`, Release ownership). Keyless
+  Cosign signs every package in every run and is never made conditional: it is the only signature
+  for Linux and for that fallback.
+- SoluxHub installs and updates the Mac app from `IPTV-<version>-macos-universal.app.tar.gz` and
+  its Sigstore bundle. Keep that name, exactly one `IPTV.app` at the top and the release tag
+  `v<version>`. The application contains no updater on any platform; do not add one.
 - `make hooks` installs the pre-commit and pre-push gates once per clone; never bypass them with
   `--no-verify`. Pushing is the only gate before `origin`, so run `make ci` before a push that
   touches code.

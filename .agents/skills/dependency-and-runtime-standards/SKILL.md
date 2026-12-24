@@ -58,10 +58,10 @@ anything else.
    writes the resolved versions to `docs/dependencies-resolved.json`, which is committed with the
    lockfiles. AndroidX Activity in the player plugin's `build.gradle.kts`: look up Google Maven.
    Python tools: look up PyPI, edit the `==` pins, run `uv lock`. Node LTS: nodejs.org
-   `dist/index.json`. Release workflow: compare each action pin and the `uv` version in
-   `.github/workflows/releases.yml` with the latest release (`gh api
+   `dist/index.json`. Release workflow: compare each action pin, the `uv` version and both
+   `cosign-release` versions in `.github/workflows/releases.yml` with the latest release (`gh api
    repos/<owner>/<repo>/releases/latest`), pin the new release's full commit SHA with its tag as a
-   comment, and run `make security`. Cosign is resolved when the workflow runs.
+   comment, and run `make security`.
 3. Read the release notes of every package that moved, at minimum each major bump and each
    `0.x` minor bump (both are breaking under SemVer), and the Tauri minors (they change the
    Android host and Linux system libraries). Migrate to the new APIs; never keep a deprecated

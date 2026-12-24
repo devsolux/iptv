@@ -9,8 +9,8 @@
 #   deliberate `make bootstrap` commit.
 # - This is the only workflow, and it never runs on push, pull_request or schedule. CI, tests
 #   and security scans run locally: make ci, make security and .pre-commit-config.yaml.
-# - Actions are pinned to the commit of their latest stable release (checked 2026-12-04).
-#   Cosign itself is the latest stable v3 release, resolved by `prepare`.
+# - Actions are pinned to the commit of their latest stable release and Cosign to its version
+#   (checked 2026-12-24).
 # - Runner images are pinned so system packages stay known: macos-26 and windows-2025, the
 #   newest images. Ubuntu stays on 24.04 for every job: the AppImage, deb and rpm inherit its
 #   glibc 2.39 floor (26.04 would raise it), and one image keeps the shell and Python
@@ -22,20 +22,24 @@
 # Sigstore always.
 # - The platform credentials are secrets of the `signing` deployment environment (repository
 #   secrets of the same names work too). Every set is all-or-nothing; a partial set fails.
-#   macOS Developer ID and notarization: APPLE_CERTIFICATE (base64 .p12) and
-#     APPLE_CERTIFICATE_PASSWORD, optionally APPLE_SIGNING_IDENTITY to pin the certificate, plus
-#     APPLE_ID, APPLE_PASSWORD (app-specific) and APPLE_TEAM_ID, or APPLE_API_ISSUER,
-#     APPLE_API_KEY and APPLE_API_PRIVATE_KEY (the App Store Connect .p8 key).
+#   macOS: `prepare` decides once, from which of the five secrets are set:
+#     notarized    APPLE_ID, APPLE_PASSWORD (app-specific), APPLE_TEAM_ID and the certificate:
+#                  Developer ID, notarized, ticket stapled to the application.
+#     certificate  Only APPLE_CERTIFICATE (Developer ID Application, base64 .p12) and
+#                  APPLE_CERTIFICATE_PASSWORD: Developer ID, not notarized.
+#     cosign       No certificate: signed without a name (ad-hoc) and not notarized.
 #   Windows Authenticode: WINDOWS_CERTIFICATE (base64 .pfx) and WINDOWS_CERTIFICATE_PASSWORD;
 #     the repository variable WINDOWS_TIMESTAMP_URL overrides the RFC 3161 server.
 #   Android installation signing: ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD,
 #     ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD.
-# - Fallback when a set is empty: macOS packages are ad-hoc signed and not notarized, Windows
-#   installers carry no Authenticode signature and Android outputs are named "unsigned" (not
-#   installable). Their Sigstore bundle is then the only signature.
+# - Without its set, a Windows installer carries no Authenticode signature and Android outputs are
+#   named "unsigned" (not installable). The Sigstore bundle is then the only proof of origin, as
+#   for macOS without a certificate.
 # - Cosign signs every package and SHA256SUMS in every run through GitHub OIDC: no
 #   COSIGN_PRIVATE_KEY or long-lived PAT. It is the only signature Linux packages get, and it
-#   does not grant operating-system trust or replace Tauri updater signatures.
+#   does not grant operating-system trust.
+# - SoluxHub installs and updates the Mac app from IPTV-<version>-macos-universal.app.tar.gz and its
+#   Sigstore bundle. The application contains no updater, so there is no updater key either.
 #
 # workflow_dispatch builds/signs Actions artifacts only. release:published also
 # uploads assets to that existing release; it never creates a release or tag.
@@ -67,19 +71,59 @@ env:
   CARGO_INCREMENTAL: '0'
   NPM_CONFIG_AUDIT: 'false'
   NPM_CONFIG_FUND: 'false'
+  # The team of the owner's Developer ID certificate. It is public in every signed application.
+  APPLE_TEAM: BJN7MCFNM8
 
 jobs:
   prepare:
     name: Validate identity, pins and the release target
     runs-on: ubuntu-24.04
+    # Only to see which Apple secrets are set; no step here receives a value.
+    environment: signing
     timeout-minutes: 15
     outputs:
       commit: ${{ steps.identity.outputs.commit }}
       version: ${{ steps.identity.outputs.version }}
       tag: ${{ steps.identity.outputs.tag }}
       release_id: ${{ steps.identity.outputs.release_id }}
-      cosign: ${{ steps.cosign.outputs.version }}
+      macos: ${{ steps.signing.outputs.macos }}
     steps:
+      # 1. Apple ID and certificate: Developer ID, notarized. 2. Certificate only: Developer ID, not
+      # notarized. 3. No certificate: signed without a name. Sigstore signs in all three cases.
+      - name: Choose how the Mac app is signed
+        id: signing
+        env:
+          HAS_APPLE_ID: ${{ secrets.APPLE_ID != '' && 1 || 0 }}
+          HAS_APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD != '' && 1 || 0 }}
+          HAS_APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID != '' && 1 || 0 }}
+          HAS_APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE != '' && 1 || 0 }}
+          HAS_APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD != '' && 1 || 0 }}
+        run: |
+          set -euo pipefail
+          login=$(( HAS_APPLE_ID + HAS_APPLE_PASSWORD + HAS_APPLE_TEAM_ID ))
+          if (( login != 0 && login != 3 )); then
+            echo "::error::Set all of APPLE_ID, APPLE_PASSWORD and APPLE_TEAM_ID, or none of them"
+            exit 1
+          fi
+          if (( HAS_APPLE_CERTIFICATE != HAS_APPLE_CERTIFICATE_PASSWORD )); then
+            echo "::error::Set both APPLE_CERTIFICATE and APPLE_CERTIFICATE_PASSWORD, or none of them"
+            exit 1
+          fi
+          if (( login == 3 && HAS_APPLE_CERTIFICATE )); then
+            macos=notarized
+          elif (( HAS_APPLE_CERTIFICATE )); then
+            macos=certificate
+            echo "::warning::APPLE_ID, APPLE_PASSWORD and APPLE_TEAM_ID are not set: the Mac app is signed with the certificate, but not notarized"
+          else
+            macos=cosign
+            echo "::warning::APPLE_CERTIFICATE is not set: the Mac app is signed without a name, and its Sigstore bundle is the only proof of origin"
+            if (( login == 3 )); then
+              echo "::warning::APPLE_ID, APPLE_PASSWORD and APPLE_TEAM_ID go unused: Apple notarizes only apps signed with the Developer ID certificate in APPLE_CERTIFICATE"
+            fi
+          fi
+          echo "macos=$macos" >> "$GITHUB_OUTPUT"
+          echo "macOS signing: $macos" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Check out the triggering commit, never the default branch
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -123,8 +167,8 @@ jobs:
               with urllib.request.urlopen(request, timeout=30) as response:
                   release = json.load(response)
               tag = release['tag_name']
-              if tag not in (pkg['version'], f"v{pkg['version']}") or os.environ['GITHUB_REF'] != f'refs/tags/{tag}':
-                  raise SystemExit('Release tag must match package.json: 1.1.1 or v1.1.1.')
+              if tag != f"v{pkg['version']}" or os.environ['GITHUB_REF'] != f'refs/tags/{tag}':
+                  raise SystemExit('Release tag must match package.json: v1.1.1.')
               if release['draft'] or release.get('immutable', False):
                   raise SystemExit('Cannot append assets to a draft/immutable published release. Use workflow_dispatch for build artifacts.')
           with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
@@ -133,26 +177,6 @@ jobs:
           with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
               summary.write(f"## IPTV {pkg['version']}\nCommit: `{commit}`\n\n")
               summary.write('Built from the committed lockfiles, `.node-version` and `rust-toolchain.toml`.\n')
-          PY
-
-      - name: Resolve current stable Cosign, not the installer's older default
-        id: cosign
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          python - <<'PY'
-          import json, os, re, urllib.request
-          request = urllib.request.Request('https://api.github.com/repos/sigstore/cosign/releases/latest', headers={
-              'Authorization': f"Bearer {os.environ['GH_TOKEN']}",
-              'Accept': 'application/vnd.github+json',
-          })
-          with urllib.request.urlopen(request, timeout=30) as response:
-              release = json.load(response)
-          version = release['tag_name']
-          if release['draft'] or release['prerelease'] or not re.fullmatch(r'v3\.\d+\.\d+', version):
-              raise SystemExit('Review the Cosign signing interface before adopting a new major/prerelease.')
-          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
-              output.write(f'version={version}\n')
           PY
 
   verify:
@@ -265,35 +289,19 @@ jobs:
           node scripts/project.mjs release
           npm ci
           cargo fetch --manifest-path src-tauri/Cargo.toml --locked
-      - name: Import the Developer ID certificate, or fall back to an ad-hoc signature
+      - name: Import the Developer ID certificate, if there is one
         id: apple
         if: runner.os == 'macOS'
         env:
+          SIGNING: ${{ needs.prepare.outputs.macos }}
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
-          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
-          APPLE_API_PRIVATE_KEY: ${{ secrets.APPLE_API_PRIVATE_KEY }}
         run: |
           # The macOS runner's bash is 3.2: no mapfile, no empty "${array[@]}" under set -u.
           set -euo pipefail
-          present() { local name count=0; for name in "$@"; do [[ -z "${!name:-}" ]] || count=$((count + 1)); done; echo "$count"; }
-          certificate=$(present APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD)
-          pinned=$(present APPLE_SIGNING_IDENTITY)
-          apple_id=$(present APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID)
-          api_key=$(present APPLE_API_ISSUER APPLE_API_KEY APPLE_API_PRIVATE_KEY)
-          if (( certificate + pinned + apple_id + api_key == 0 )); then
-            { echo 'mode=adhoc'; echo 'identity=-'; } >> "$GITHUB_OUTPUT"
-            echo 'macOS: no Apple credentials in the signing environment; ad-hoc signed and not notarized, so the Sigstore bundle is the only signature.' >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$SIGNING" == cosign ]]; then
+            echo 'identity=-' >> "$GITHUB_OUTPUT"
             exit 0
-          fi
-          if (( certificate != 2 )) || ! (( (apple_id == 3 && api_key == 0) || (apple_id == 0 && api_key == 3) )); then
-            echo '::error::Apple signing needs APPLE_CERTIFICATE and APPLE_CERTIFICATE_PASSWORD plus one complete notarization set: APPLE_ID, APPLE_PASSWORD and APPLE_TEAM_ID, or APPLE_API_ISSUER, APPLE_API_KEY and APPLE_API_PRIVATE_KEY. Refusing a partial configuration.'
-            exit 1
           fi
           # A temporary keychain that Tauri's codesign calls find through the search list. It does
           # not lock during the build; the hosted runner is discarded after the job.
@@ -314,29 +322,25 @@ jobs:
             keychains+=("${line%\"}")
           done < <(security list-keychains -d user)
           security list-keychains -d user -s "${keychains[@]}"
-          # Sign by certificate hash: the identity name contains the team ID, which may itself be a
+          # Sign by certificate hash: the identity name contains the team ID, which is itself a
           # secret, and codesign accepts either.
-          pattern='^ *[0-9]+\) ([0-9A-F]{40}) "(Developer ID Application: .+ \(([A-Z0-9]{10})\))"$'
-          hashes=() names=() teams=()
+          pattern='^ *[0-9]+\) ([0-9A-F]{40}) "Developer ID Application: .+ \(([A-Z0-9]{10})\)"$'
+          hashes=() teams=()
           while IFS= read -r line; do
             if [[ "$line" =~ $pattern ]]; then
-              hashes+=("${BASH_REMATCH[1]}") names+=("${BASH_REMATCH[2]}") teams+=("${BASH_REMATCH[3]}")
+              hashes+=("${BASH_REMATCH[1]}") teams+=("${BASH_REMATCH[2]}")
             fi
           done < <(security find-identity -v -p codesigning "$keychain")
           if (( ${#hashes[@]} != 1 )); then
             echo "::error::APPLE_CERTIFICATE must hold exactly one valid Developer ID Application identity with its private key and chain; found ${#hashes[@]}."
             exit 1
           fi
-          if [[ -n "${APPLE_SIGNING_IDENTITY:-}" && "${names[0]}" != *"$APPLE_SIGNING_IDENTITY"* && "${hashes[0]}" != "$APPLE_SIGNING_IDENTITY" ]]; then
-            echo '::error::APPLE_SIGNING_IDENTITY does not match the certificate in APPLE_CERTIFICATE.'
+          if [[ "${teams[0]}" != "$APPLE_TEAM" ]]; then
+            echo "::error::APPLE_CERTIFICATE belongs to another team than $APPLE_TEAM."
             exit 1
           fi
-          if (( apple_id == 3 )) && [[ "${teams[0]}" != "$APPLE_TEAM_ID" ]]; then
-            echo '::error::APPLE_TEAM_ID does not match the team of the Developer ID certificate.'
-            exit 1
-          fi
-          { echo 'mode=developer-id'; echo "identity=${hashes[0]}"; } >> "$GITHUB_OUTPUT"
-          echo "macOS: Developer ID signing with certificate ${hashes[0]}; notarization follows the build." >> "$GITHUB_STEP_SUMMARY"
+          echo "identity=${hashes[0]}" >> "$GITHUB_OUTPUT"
+          echo "macOS: signing with the Developer ID certificate ${hashes[0]}." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Import the Authenticode certificate, or leave the installers unsigned
         id: windows
@@ -411,17 +415,38 @@ jobs:
           # left to the next step, which submits the disk image once for the app inside it too.
           npm run tauri -- build --ci --target "$TARGET" --bundles "$BUNDLES" ${config[@]+"${config[@]}"} -- --locked
 
+      - name: Verify the signature of the application
+        if: runner.os == 'macOS'
+        env:
+          SIGNING: ${{ needs.prepare.outputs.macos }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          apps=("src-tauri/target/$TARGET/release/bundle"/macos/*.app)
+          if (( ${#apps[@]} != 1 )) || [[ ! -d "${apps[0]}" ]]; then
+            echo '::error::Expected exactly one application bundle.'
+            exit 1
+          fi
+          codesign --verify --deep --strict --verbose=2 "${apps[0]}"
+          if [[ "$SIGNING" != cosign ]]; then
+            # The owner's team, the hardened runtime and a secure timestamp.
+            signature=$(codesign --display --verbose=2 "${apps[0]}" 2>&1)
+            for expected in "TeamIdentifier=$APPLE_TEAM" '(runtime)' 'Timestamp='; do
+              if [[ "$signature" != *"$expected"* ]]; then
+                echo "::error::The signature of the application lacks $expected."
+                exit 1
+              fi
+            done
+          fi
+
       - name: Notarize and staple the disk image and the application
-        if: steps.apple.outputs.mode == 'developer-id'
+        if: runner.os == 'macOS' && needs.prepare.outputs.macos == 'notarized'
         env:
           TARGET: ${{ matrix.target }}
-          APPLE_SIGNING_IDENTITY: ${{ steps.apple.outputs.identity }}
+          IDENTITY: ${{ steps.apple.outputs.identity }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
-          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
-          APPLE_API_PRIVATE_KEY: ${{ secrets.APPLE_API_PRIVATE_KEY }}
         run: |
           set -euo pipefail
           bundle="src-tauri/target/$TARGET/release/bundle"
@@ -432,35 +457,12 @@ jobs:
             exit 1
           fi
           app=${apps[0]} image=${images[0]}
-          codesign --verify --deep --strict --verbose=2 "$app"
           # Gatekeeper checks the disk image's own signature before it mounts it.
           authority=$(codesign --display --verbose=2 "$image" 2>&1 || true)
           if [[ "$authority" != *'Authority=Developer ID Application:'* ]]; then
-            codesign --force --sign "$APPLE_SIGNING_IDENTITY" --timestamp "$image"
+            codesign --force --sign "$IDENTITY" --timestamp "$image"
           fi
-          key_directory="$RUNNER_TEMP/iptv-notary"
-          trap 'rm -rf "$key_directory"' EXIT
-          if [[ -n "${APPLE_API_KEY:-}" ]]; then
-            if [[ ! "$APPLE_API_KEY" =~ ^[A-Z0-9]{10}$ ]]; then
-              echo '::error::APPLE_API_KEY must be the ten-character App Store Connect key ID.'
-              exit 1
-            fi
-            mkdir -m 700 "$key_directory"
-            key_file="$key_directory/AuthKey_$APPLE_API_KEY.p8"
-            # The .p8 contents as they are, or base64-encoded.
-            if [[ "$APPLE_API_PRIVATE_KEY" == *'BEGIN PRIVATE KEY'* ]]; then
-              printf '%s\n' "$APPLE_API_PRIVATE_KEY" > "$key_file"
-            else
-              printf '%s' "$APPLE_API_PRIVATE_KEY" | tr -d '[:space:]' | base64 --decode > "$key_file"
-            fi
-            if ! grep -q 'BEGIN PRIVATE KEY' "$key_file"; then
-              echo '::error::APPLE_API_PRIVATE_KEY is not an App Store Connect .p8 private key.'
-              exit 1
-            fi
-            auth=(--key "$key_file" --key-id "$APPLE_API_KEY" --issuer "$APPLE_API_ISSUER")
-          else
-            auth=(--apple-id "$APPLE_ID" --password "$APPLE_PASSWORD" --team-id "$APPLE_TEAM_ID")
-          fi
+          auth=(--apple-id "$APPLE_ID" --password "$APPLE_PASSWORD" --team-id "$APPLE_TEAM_ID")
           # One submission registers tickets for the disk image and every signed file inside it.
           result=$(xcrun notarytool submit "$image" "${auth[@]}" --wait --timeout 1h --output-format json) || true
           parsed=$(python3 -c 'import json, sys
@@ -534,7 +536,12 @@ jobs:
               archs = set(subprocess.run(['lipo', '-archs', str(binary)], check=True, capture_output=True, text=True).stdout.split())
               if archs != {'arm64', 'x86_64'}:
                   raise SystemExit(f'Expected a universal arm64+x86_64 binary, found slices: {sorted(archs)}')
-              subprocess.run(['tar', '-czf', str(out / (prefix + '.app.tar.gz')), '-C', str(apps[0].parent), apps[0].name], check=True)
+              # The finished application, with its ticket if it was notarized. Without the variable
+              # macOS may add hidden ._ files, which SoluxHub refuses.
+              subprocess.run(
+                  ['tar', '-czf', str(out / (prefix + '.app.tar.gz')), '-C', str(apps[0].parent), apps[0].name],
+                  check=True, env={**os.environ, 'COPYFILE_DISABLE': '1'},
+              )
           PY
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -768,10 +775,10 @@ jobs:
               if count != (3 if 'linux-x86_64' in directory.name else 2):
                   raise SystemExit(f'Unexpected package count in {directory.name}.')
           PY
-      - name: Install the resolved latest stable Cosign with installer verification
+      - name: Install the pinned Cosign with installer verification
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
-          cosign-release: ${{ needs.prepare.outputs.cosign }}
+          cosign-release: v3.1.7
       - name: Sign every asset and its checksum manifest; verify exact workflow identity
         env:
           CERTIFICATE_IDENTITY: https://github.com/${{ github.workflow_ref }}
@@ -845,7 +852,7 @@ jobs:
           path: release-assets
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
-          cosign-release: ${{ needs.prepare.outputs.cosign }}
+          cosign-release: v3.1.7
       - name: Reverify the complete signed release set before upload
         env:
           CERTIFICATE_IDENTITY: https://github.com/${{ github.workflow_ref }}
@@ -895,7 +902,8 @@ jobs:
           allowed = set(checksums) | {name + '.sigstore.json' for name in checksums} | {'SHA256SUMS', 'SHA256SUMS.sigstore.json'}
           if len(checksums) != 11 or {p.name for p in root.iterdir()} != allowed:
               raise SystemExit('The release file set does not match the signed checksum manifest.')
-          files = sorted(root.iterdir())
+          # Bundles first: no package is ever on the release without its signature.
+          files = sorted(root.iterdir(), key=lambda path: (not path.name.endswith('.sigstore.json'), path.name))
           if any(not p.is_file() or p.is_symlink() or not 0 < p.stat().st_size < 2 * 1024**3 for p in files):
               raise SystemExit('Unexpected file type or GitHub release asset size.')
           existing = {}
