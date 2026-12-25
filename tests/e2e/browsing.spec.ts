@@ -124,3 +124,43 @@ test('source removal reports a refusal in its dialog and keeps the filter on ano
     '00000000-0000-4000-8000-000000000001',
   );
 });
+test('filters that find nothing offer to clear them', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.channel-card').first()).toBeVisible();
+  const search = page.getByRole('searchbox', { name: 'Search channels' });
+  await search.fill('zzzz');
+  await expect(page.getByRole('heading', { name: 'No matching channels' })).toBeVisible();
+  await page.getByRole('button', { name: 'Clear filters' }).click();
+  await expect(page.locator('.channel-card').first()).toBeVisible();
+  await expect(search).toHaveValue('');
+});
+test('a right click opens the actions of that channel with the main one focused', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.locator('.channel-card').nth(2).click({ button: 'right' });
+  const dialog = page.getByRole('dialog', { name: 'Channel 00003' });
+  await expect(dialog.getByRole('button', { name: 'Watch channel' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+});
+test('phones show two channels per row, a flat country search and a guide with readable cells', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/#/channels');
+  const cards = page.locator('.channel-card');
+  await expect(cards.first()).toBeVisible();
+  const tops = await cards.evaluateAll((all) =>
+    all.slice(0, 3).map((card) => card.getBoundingClientRect().top),
+  );
+  expect(tops[1]).toBe(tops[0]);
+  expect(tops[2]).toBeGreaterThan(tops[0] ?? 0);
+  await page.goto('/#/countries');
+  await expect(page.locator('.country-card').first()).toBeVisible();
+  expect((await page.locator('.country-search').boundingBox())?.height).toBeLessThan(60);
+  await page.goto('/#/guide');
+  const programme = page.locator('.programme:not(.empty-programme)').nth(1);
+  await expect(programme).toBeVisible();
+  expect((await programme.boundingBox())?.width).toBeGreaterThan(70);
+});

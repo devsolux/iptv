@@ -21,7 +21,11 @@ export function Modal({
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const element = dialog.current;
     element?.showModal();
-    element?.querySelector<HTMLElement>('[data-focus]')?.focus();
+    // The close button comes first in the document; people come for the choice or the main action.
+    const [closeButton, ...controls] =
+      element?.querySelectorAll<HTMLElement>('[data-focus]:not([disabled])') ?? [];
+    const chosen = controls.find((item) => item instanceof HTMLInputElement && item.checked);
+    (chosen ?? controls[0] ?? closeButton)?.focus();
     return () => {
       element?.close();
       if (previous?.isConnected) previous.focus({ preventScroll: true });
@@ -55,7 +59,7 @@ export function Modal({
           aria-label={t('common.closeDialog')}
           onClick={onClose}
         >
-          <Icon name="close" />
+          <Icon name="close" size={18} />
         </button>
       </header>
       {children}

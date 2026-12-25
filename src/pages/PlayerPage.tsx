@@ -1,5 +1,12 @@
 import { IonPage } from '@ionic/react';
-import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react';
+import {
+  type CSSProperties,
+  type KeyboardEvent,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
 import { Loading } from '../components/Feedback';
 import { Icon } from '../components/Icon';
@@ -98,6 +105,7 @@ export default function PlayerPage() {
   const dvr = player.live && dvrWindow > 60;
   const vod = !player.live && position.duration > 0;
   const behind = player.live && position.seekableEnd - position.current > 12;
+  const played = vod ? position.current : Math.max(0, position.current - position.seekableStart);
   const title = player.session?.title ?? t('player.openingChannel');
 
   async function toggleFullscreen() {
@@ -238,14 +246,17 @@ export default function PlayerPage() {
             </div>
           )}
           <header className="player-chrome player-top">
-            <button type="button" data-focus className="control-button" onClick={back}>
-              <Icon name="back" size={20} />
-              {t('player.back')}
+            <button
+              type="button"
+              data-focus
+              className="control-button"
+              aria-label={t('player.back')}
+              title={t('player.back')}
+              onClick={back}
+            >
+              <Icon name="back" size={22} />
             </button>
             <div className="player-title">
-              <span className="eyebrow">
-                {t(player.live ? 'player.liveTv' : 'player.watching')}
-              </span>
               <h1 dir="auto">{title}</h1>
             </div>
             {player.live && (
@@ -272,8 +283,11 @@ export default function PlayerPage() {
                   min={0}
                   max={Math.max(1, vod ? position.duration : dvrWindow)}
                   step={1}
-                  value={
-                    vod ? position.current : Math.max(0, position.current - position.seekableStart)
+                  value={played}
+                  style={
+                    {
+                      '--filled': played / Math.max(1, vod ? position.duration : dvrWindow),
+                    } as CSSProperties
                   }
                   onChange={(event) =>
                     player.seekTo(
@@ -296,7 +310,7 @@ export default function PlayerPage() {
                     onClick={player.toggle}
                     disabled={!player.session || player.phase === 'error'}
                   >
-                    <Icon name={paused ? 'play' : 'pause'} size={26} />
+                    <Icon name={paused ? 'play' : 'pause'} size={30} />
                   </button>
                   <button
                     type="button"
@@ -307,7 +321,7 @@ export default function PlayerPage() {
                     onClick={() => player.seek(-10)}
                     disabled={!player.session}
                   >
-                    <Icon name="rewind" size={20} />
+                    <Icon name="rewind" size={24} />
                   </button>
                   <button
                     type="button"
@@ -318,7 +332,7 @@ export default function PlayerPage() {
                     onClick={() => player.seek(10)}
                     disabled={!player.session}
                   >
-                    <Icon name="forward" size={20} />
+                    <Icon name="forward" size={24} />
                   </button>
                   {behind && (
                     <button
@@ -350,6 +364,7 @@ export default function PlayerPage() {
                     max={1}
                     step={0.05}
                     value={player.muted ? 0 : player.volume}
+                    style={{ '--filled': player.muted ? 0 : player.volume } as CSSProperties}
                     onChange={(event) => player.setVolume(Number(event.target.value))}
                   />
                 </div>

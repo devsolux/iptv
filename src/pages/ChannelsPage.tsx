@@ -3,7 +3,7 @@ import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router';
 import { ChannelArt } from '../components/ChannelArt';
 import { Empty, ErrorNotice, Loading } from '../components/Feedback';
-import { Filters } from '../components/Filters';
+import { Filters, NoMatches, useFiltered } from '../components/Filters';
 import { Flag } from '../components/Flag';
 import { Icon } from '../components/Icon';
 import { Modal } from '../components/Modal';
@@ -13,6 +13,7 @@ import { useColumns } from '../hooks/useColumns';
 import { useDpadFocus } from '../hooks/useDpadFocus';
 import { dpadScope, readingKey } from '../hooks/useDpadScope';
 import { useFilters } from '../hooks/useFilters';
+import { useScrollbarSpace } from '../hooks/useScrollbarSpace';
 import { api, errorMessage, isPreview } from '../lib/bridge';
 import type { Channel } from '../lib/contracts';
 import type { Text } from '../lib/i18n/catalog';
@@ -26,7 +27,8 @@ export default function ChannelsPage({ favoritesOnly = false }: { favoritesOnly?
   const bookmark = useMemo(() => useUiStore.getState().focus[scope], [scope]);
   const catalogue = useCatalogue(filters, bookmark?.index ?? 0);
   const viewport = useRef<HTMLElement>(null);
-  const columns = useColumns(viewport);
+  const columns = useColumns(viewport, 210, 150);
+  useScrollbarSpace(viewport);
   const navigate = useNavigate();
   const location = useLocation();
   const [action, setAction] = useState<Channel | null>(null);
@@ -36,7 +38,7 @@ export default function ChannelsPage({ favoritesOnly = false }: { favoritesOnly?
   const virtual = useVirtualizer({
     count: Math.ceil(catalogue.total / columns),
     getScrollElement: () => viewport.current,
-    estimateSize: () => 188,
+    estimateSize: () => 204,
     overscan: 2,
   });
   const items = virtual.getVirtualItems();
@@ -85,12 +87,14 @@ export default function ChannelsPage({ favoritesOnly = false }: { favoritesOnly?
       focus.focusIndex(index);
     }
   }, [catalogue.ready, catalogue.total, catalogue.pages, focus.focusIndex]);
+  const filtered = useFiltered();
+  const none = catalogue.ready && !catalogue.total && !catalogue.error;
   const play = (channel: Channel) =>
     navigate(`/play/${channel.id}`, {
       state: { returnTo: location.pathname, variants: channel.variants },
     });
-  const openActions = () => {
-    const channel = catalogue.pager.at(focus.selected);
+  const openActions = (index = focus.selected) => {
+    const channel = catalogue.pager.at(index);
     if (channel) {
       setActionError(null);
       setAction(channel);
@@ -114,9 +118,6 @@ export default function ChannelsPage({ favoritesOnly = false }: { favoritesOnly?
     <section className="catalogue-page page" data-cached-pages={catalogue.pages.size}>
       <header className="page-heading">
         <div>
-          <span className="eyebrow">
-            {t(favoritesOnly ? 'favorites.eyebrow' : 'channels.eyebrow')}
-          </span>
           <h1>{t(favoritesOnly ? 'nav.favorites' : 'nav.channels')}</h1>
           <p className="muted">
             {catalogue.ready
@@ -140,19 +141,20 @@ export default function ChannelsPage({ favoritesOnly = false }: { favoritesOnly?
             type="button"
             data-focus
             className="icon-button"
+            title={t('channels.reload')}
             aria-label={t('channels.reload')}
             onClick={() => useUiStore.getState().invalidate()}
           >
-            <Icon name="refresh" />
+            <Icon name="refresh" size={20} />
           </button>
           <button
             type="button"
             data-focus
-            className="button secondary"
-            onClick={openActions}
+            className="button secondary channel-actions"
+            onClick={() => openActions()}
             disabled={!catalogue.total}
           >
-            {t('channels.actions')} <Icon name="more" size={18} />
+            <span>{t('channels.actions')}</span> <Icon name="more" size={18} />
           </button>
         </div>
       </header>
@@ -164,8 +166,12 @@ export default function ChannelsPage({ favoritesOnly = false }: { favoritesOnly?
         />
       ) : null}
       {!catalogue.ready && <Loading />}
-      {catalogue.ready && !catalogue.total && !catalogue.error && (
-        <Empty title={t(favoritesOnly ? 'favorites.empty' : 'channels.empty')}>
+      {none && filtered && <NoMatches />}
+      {none && !filtered && (
+        <Empty
+          title={t(favoritesOnly ? 'favorites.empty' : 'channels.empty')}
+          icon={favoritesOnly ? 'star' : 'channels'}
+        >
           <p>{t(favoritesOnly ? 'favorites.emptyHint' : 'channels.emptyHint')}</p>
           <Link className="button primary" to="/sources">
             {t('common.manageSources')}
@@ -224,8 +230,11 @@ export default function ChannelsPage({ favoritesOnly = false }: { favoritesOnly?
                         key={`loading-${index}`}
                         className="channel-card skeleton"
                         aria-hidden="true"
-                      />
+                      >
+                        <span className="channel-tile" />
+                      </div>
                     );
+                  const country = channel.country.split(/[,;\s]/)[0];
                   return (
                     <button
                       key={channel.id}
@@ -234,24 +243,29 @@ export default function ChannelsPage({ favoritesOnly = false }: { favoritesOnly?
                       data-channel-index={index}
                       {...focus.bind(index)}
                       onClick={() => play(channel)}
+                      onContextMenu={(event) => {
+                        event.preventDefault();
+                        focus.focusIndex(index);
+                        openActions(index);
+                      }}
                       aria-label={t('channels.play', { name: channel.name })}
                     >
-                      <div className="channel-card-top">
+                      <ChannelArt name={channel.name} logoUrl={channel.logoUrl} />
+                      {channel.favorite && (
+                        <span className="channel-favorite">
+                          <Icon name="star" size={13} filled />
+                        </span>
+                      )}
+                      <span className="channel-name" dir="auto">
+                        {channel.name}
+                      </span>
+                      <span className="channel-meta">
+                        {country && <Flag code={country} />}
                         <span className="channel-number">
                           {number(index + 1, { minimumIntegerDigits: 3, useGrouping: false })}
                         </span>
-                        <span className="channel-status">
-                          {t(channel.hasEpg ? 'channels.withGuide' : 'channels.withoutGuide')}
-                          {channel.favorite && <Icon name="star" size={14} />}
-                        </span>
-                      </div>
-                      <ChannelArt name={channel.name} logoUrl={channel.logoUrl} />
-                      <div className="channel-card-bottom">
-                        <span className="channel-name" dir="auto">
-                          {channel.name}
-                        </span>
-                        <Flag code={channel.country.split(/[,;\s]/)[0] ?? ''} />
-                      </div>
+                        {channel.hasEpg && <Icon name="guide" size={14} />}
+                      </span>
                     </button>
                   );
                 })}

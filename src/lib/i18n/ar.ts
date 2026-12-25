@@ -24,13 +24,6 @@ export const ar: Translation = {
     'nav.sources': 'المصادر',
     'nav.settings': 'الإعدادات',
 
-    'shell.local': 'مكتبة محلية',
-    'shell.library': 'مكتبتك',
-    'shell.tagline': 'مصمَّم لشاشتك',
-    'shell.yourChannels': 'قنواتك.',
-    'shell.yourGuide': 'دليلك.',
-    'shell.explore': 'مفاتيح الأسهم للاستكشاف.',
-    'shell.watch': 'مفتاح Enter للمشاهدة.',
     'shell.preview':
       'معاينة التطوير · عدد القنوات الاصطناعية: {channels} · الاستيراد والتشغيل الأصليان معطَّلان.',
 
@@ -54,8 +47,10 @@ export const ar: Translation = {
     'filters.allSources': 'كل المصادر',
     'filters.group': 'المجموعة',
     'filters.allGroups': 'كل المجموعات',
+    'filters.noMatch': 'لا توجد قنوات مطابقة',
+    'filters.noMatchHint': 'تحقَّق من الكتابة أو جرِّب عوامل تصفية أخرى.',
+    'filters.clear': 'مسح عوامل التصفية',
 
-    'channels.eyebrow': 'اعثر على ما يعجبك',
     'channels.count': {
       zero: 'لا توجد قنوات في مكتبتك',
       one: 'قناة واحدة في مكتبتك',
@@ -71,8 +66,6 @@ export const ar: Translation = {
     'channels.emptyHint': 'أضف مصدر M3U أو امسح عوامل التصفية للعثور على القنوات.',
     'channels.grid': 'شبكة القنوات',
     'channels.play': 'تشغيل {name}',
-    'channels.withGuide': 'دليل',
-    'channels.withoutGuide': 'قناة',
     'channels.hintExplore': 'مفاتيح الأسهم للاستكشاف',
     'channels.hintWatch': 'مفتاح Enter للمشاهدة',
     'channels.hintActions': 'زر القائمة أو M للإجراءات',
@@ -89,22 +82,19 @@ export const ar: Translation = {
     'channels.guideMissing': 'لا يوجد دليل مرتبط',
     'channels.watch': 'مشاهدة القناة',
 
-    'favorites.eyebrow': 'قائمتك المختارة',
     'favorites.empty': 'اجعل قنواتك المفضلة في متناول يدك.',
     'favorites.emptyHint': 'استخدم «إجراءات القناة» لحفظ القنوات التي تشاهدها أكثر من غيرها.',
     'favorites.add': 'إضافة إلى المفضلة',
     'favorites.remove': 'إزالة من المفضلة',
 
-    'guide.eyebrow': 'خطِّط لما ستشاهده',
     'guide.timezone': '{date} · الأوقات حسب المنطقة الزمنية لجهازك',
     'guide.window': 'الفترة الزمنية للدليل',
-    'guide.previous': 'الساعات الثلاث السابقة',
+    'guide.previous': 'وقت أبكر',
     'guide.now': 'الآن',
-    'guide.next': 'الساعات الثلاث التالية',
+    'guide.next': 'وقت لاحق',
     'guide.opening': 'جارٍ فتح الدليل…',
     'guide.empty': 'دليلك في انتظارك.',
     'guide.emptyHint': 'أضف قائمة تشغيل ودليل XMLTV في «المصادر»، أو امسح عوامل تصفية القنوات.',
-    'guide.channel': 'القناة',
     'guide.loading': 'جارٍ تحميل الدليل…',
     'guide.noData': 'لا توجد بيانات للدليل · شاهد البث المباشر',
     'guide.programme': '{title}، {time}. مشاهدة {channel} مباشرةً.',
@@ -114,7 +104,6 @@ export const ar: Translation = {
     'guide.help':
       'يحافظ السهمان لأعلى ولأسفل على الوقت الذي اخترته. وينتقل السهمان الأيمن والأيسر بين البرامج. ويفتح مفتاح Enter القناة مباشرةً.',
 
-    'countries.eyebrow': 'عالم من القنوات',
     'countries.hint': 'استكشف البلدان الموجودة في مصادرك.',
     'countries.search': 'البحث في البلدان',
     'countries.searchPlaceholder': 'ابحث عن بلد',
@@ -131,7 +120,6 @@ export const ar: Translation = {
     'countries.emptyHint':
       'تأتي البلدان من وسوم البلدان في M3U أو من اختيارات iptv-org أو من البلد الافتراضي للمصدر.',
 
-    'sources.eyebrow': 'اجعلها على طريقتك',
     'sources.hint': 'أحضر قوائم التشغيل الخاصة بك، واحتفظ بالتحكم في مكتبتك.',
     'sources.empty': 'بداية جديدة.',
     'sources.emptyHint':
@@ -175,7 +163,6 @@ export const ar: Translation = {
     'phase.activating': 'جارٍ حفظ الفهرس',
     'phase.ready': 'جاهز',
 
-    'form.eyebrow': 'أضف إلى مكتبتك',
     'form.title': 'مصدر جديد',
     'form.type': 'نوع المصدر',
     'form.typePlaylist': 'قائمة M3U خاصة بي',
@@ -306,8 +293,6 @@ export const ar: Translation = {
     'player.tryVariant': 'تجربة البث رقم {number}',
     'player.backToChannels': 'العودة إلى القنوات',
     'player.back': 'رجوع',
-    'player.liveTv': 'بث مباشر',
-    'player.watching': 'تشاهد الآن',
     'player.live': 'مباشر',
     'player.controls': 'عناصر التحكم في التشغيل',
     'player.position': 'الموضع',

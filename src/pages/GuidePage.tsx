@@ -3,11 +3,14 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { ChannelArt } from '../components/ChannelArt';
 import { Empty, ErrorNotice, Loading } from '../components/Feedback';
-import { Filters } from '../components/Filters';
+import { Filters, NoMatches, useFiltered } from '../components/Filters';
+import { Icon } from '../components/Icon';
 import { focusNavigation, focusPageStart } from '../components/Shell';
 import { useCatalogue } from '../hooks/useCatalogue';
 import { dpadScope, readingKey } from '../hooks/useDpadScope';
 import { useFilters } from '../hooks/useFilters';
+import { NARROW, useMediaQuery } from '../hooks/useMediaQuery';
+import { useScrollbarSpace } from '../hooks/useScrollbarSpace';
 import { api, BridgeError, errorMessage } from '../lib/bridge';
 import type { Channel, Programme } from '../lib/contracts';
 import { nearestAtTime, timelineSpans } from '../lib/focus';
@@ -15,8 +18,8 @@ import type { Text } from '../lib/i18n/catalog';
 import { useI18n } from '../store/language';
 import { useUiStore } from '../store/ui';
 
-const WINDOW = 3 * 3600;
-const initialStart = () => Math.floor(Date.now() / 1000 / 1800) * 1800;
+const SLOT = 1800;
+const initialStart = () => Math.floor(Date.now() / 1000 / SLOT) * SLOT;
 interface Selection {
   index: number;
   time: number;
@@ -27,9 +30,13 @@ export default function GuidePage() {
   const clock = (value: number) => date(value, { hour: '2-digit', minute: '2-digit' });
   // Time runs in reading direction, like the columns of the page.
   const startEdge = dir === 'rtl' ? 'right' : 'left';
+  // Half an hour needs enough width for a title: a phone shows a shorter part of the day.
+  const slots = useMediaQuery(NARROW) ? 3 : 6;
+  const length = slots * SLOT;
   const filters = useFilters();
   const catalogue = useCatalogue(filters);
   const viewport = useRef<HTMLElement>(null);
+  useScrollbarSpace(viewport);
   const navigate = useNavigate();
   const location = useLocation();
   const [start, setStart] = useState(initialStart);
@@ -45,7 +52,7 @@ export default function GuidePage() {
   const virtual = useVirtualizer({
     count: catalogue.total,
     getScrollElement: () => viewport.current,
-    estimateSize: () => 102,
+    estimateSize: () => 72,
     overscan: 2,
   });
   const rows = virtual.getVirtualItems();
@@ -73,7 +80,7 @@ export default function GuidePage() {
     const query = {
       channelIds: ids.split(','),
       start,
-      end: start + WINDOW,
+      end: start + length,
       revision: catalogue.revision,
     };
     const timer = window.setTimeout(() => {
@@ -99,7 +106,7 @@ export default function GuidePage() {
       active = false;
       window.clearTimeout(timer);
     };
-  }, [ids, start, catalogue.revision]);
+  }, [ids, start, length, catalogue.revision]);
   const schedules = useMemo(() => {
     const grouped = new Map<string, Programme[]>();
     for (const programme of programmes) {
@@ -108,9 +115,9 @@ export default function GuidePage() {
       grouped.set(programme.channelId, list);
     }
     return new Map(
-      [...grouped].map(([id, items]) => [id, timelineSpans(items, start, start + WINDOW)]),
+      [...grouped].map(([id, items]) => [id, timelineSpans(items, start, start + length)]),
     );
-  }, [programmes, start]);
+  }, [programmes, start, length]);
   const requestFocus = (next: Selection) => {
     if (!catalogue.total) return;
     const clamped = { ...next, index: Math.min(catalogue.total - 1, Math.max(0, next.index)) };
@@ -154,16 +161,20 @@ export default function GuidePage() {
     });
   }
   function moveWindow(direction: number) {
-    const next = start + direction * WINDOW;
+    const next = start + direction * length;
     if (next < now - 86400 || next > now + 14 * 86400) return;
     setStart(next);
     setProgrammes([]);
     requestFocus({
       ...selected.current,
-      time: direction > 0 ? next : next + WINDOW - 1,
+      time: direction > 0 ? next : next + length - 1,
       header: false,
     });
   }
+  const filtered = useFiltered();
+  const none = catalogue.ready && !catalogue.total && !catalogue.error;
+  const onAir = now >= start && now < start + length;
+  const nowLine = { [startEdge]: `${((now - start) / length) * 100}%` };
   const activeChannel = catalogue.pager.at(selection.index);
   const activeProgramme = activeChannel
     ? nearestAtTime(schedules.get(activeChannel.id)?.map((span) => span.item) ?? [], selection.time)
@@ -172,7 +183,6 @@ export default function GuidePage() {
     <section className="page guide-page" data-cached-pages={catalogue.pages.size}>
       <header className="page-heading">
         <div>
-          <span className="eyebrow">{t('guide.eyebrow')}</span>
           <h1>{t('nav.guide')}</h1>
           <p className="muted">
             {t('guide.timezone', {
@@ -181,7 +191,7 @@ export default function GuidePage() {
           </p>
         </div>
         <div
-          className="heading-actions"
+          className="heading-actions segments"
           id="page-actions"
           role="toolbar"
           aria-label={t('guide.window')}
@@ -196,10 +206,11 @@ export default function GuidePage() {
             type="button"
             data-focus
             className="button secondary"
+            title={t('guide.previous')}
             aria-label={t('guide.previous')}
             onClick={() => moveWindow(-1)}
           >
-            {dir === 'rtl' ? '→' : '←'}
+            <Icon name="back" size={18} />
           </button>
           <button
             type="button"
@@ -217,10 +228,11 @@ export default function GuidePage() {
             type="button"
             data-focus
             className="button secondary"
+            title={t('guide.next')}
             aria-label={t('guide.next')}
             onClick={() => moveWindow(1)}
           >
-            {dir === 'rtl' ? '←' : '→'}
+            <Icon name="next" size={18} />
           </button>
         </div>
       </header>
@@ -233,17 +245,19 @@ export default function GuidePage() {
         />
       ) : null}
       {!catalogue.ready && <Loading label={t('guide.opening')} />}
-      {catalogue.ready && !catalogue.total && (
-        <Empty title={t('guide.empty')}>
+      {none && filtered && <NoMatches />}
+      {none && !filtered && (
+        <Empty title={t('guide.empty')} icon="guide">
           <p>{t('guide.emptyHint')}</p>
         </Empty>
       )}
       <div className="guide-axis">
-        <div>{t('guide.channel')}</div>
+        <strong>{date(start, { weekday: 'short', day: 'numeric', month: 'short' })}</strong>
         <div className="guide-times">
-          {Array.from({ length: 6 }, (_, index) => start + index * 1800).map((time) => (
+          {Array.from({ length: slots }, (_, index) => start + index * SLOT).map((time) => (
             <span key={time}>{clock(time)}</span>
           ))}
+          {onAir && <i className="now-knob" style={nowLine} />}
         </div>
       </div>
       <section
@@ -314,12 +328,12 @@ export default function GuidePage() {
                   {...bind(channel, row.index, 'header', selection.time, true)}
                   onClick={() => play(channel)}
                 >
-                  <span className="channel-number">
-                    {number(row.index + 1, { minimumIntegerDigits: 3, useGrouping: false })}
-                  </span>
+                  <ChannelArt name={channel.name} logoUrl={channel.logoUrl} compact />
                   <span className="guide-identity">
-                    <ChannelArt name={channel.name} logoUrl={channel.logoUrl} compact />
                     <strong dir="auto">{channel.name}</strong>
+                    <span className="channel-number">
+                      {number(row.index + 1, { minimumIntegerDigits: 3, useGrouping: false })}
+                    </span>
                   </span>
                 </button>
                 <div className="programme-track">
@@ -338,7 +352,7 @@ export default function GuidePage() {
                     <button
                       key={`${item.start}:${item.end}:${item.title}`}
                       type="button"
-                      className="programme"
+                      className={`programme${item.start <= now && now < item.end ? ' is-on-air' : ''}`}
                       style={{ [startEdge]: `${left}%`, width: `${width}%` }}
                       tabIndex={
                         selection.index === row.index && !selection.header && chosen === item
@@ -358,19 +372,11 @@ export default function GuidePage() {
                         channel: channel.name,
                       })}
                     >
-                      <small>
-                        {t('guide.range', { start: clock(item.start), end: clock(item.end) })}
-                      </small>
                       <strong dir="auto">{item.title || t('guide.untitled')}</strong>
+                      <small className="programme-time">{clock(item.start)}</small>
                     </button>
                   ))}
-                  {now >= start && now < start + WINDOW && (
-                    <div
-                      className="now-line"
-                      style={{ [startEdge]: `${((now - start) / WINDOW) * 100}%` }}
-                      aria-hidden="true"
-                    />
-                  )}
+                  {onAir && <div className="now-line" style={nowLine} aria-hidden="true" />}
                 </div>
               </div>
             );
@@ -381,6 +387,14 @@ export default function GuidePage() {
         <strong dir="auto">
           {activeProgramme?.title || activeChannel?.name || t('guide.explore')}
         </strong>
+        {activeProgramme && (
+          <small>
+            {t('guide.range', {
+              start: clock(activeProgramme.start),
+              end: clock(activeProgramme.end),
+            })}
+          </small>
+        )}
         <p dir="auto">{activeProgramme?.description || t('guide.help')}</p>
       </aside>
     </section>

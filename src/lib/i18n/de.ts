@@ -21,13 +21,6 @@ export const de: Translation = {
     'nav.sources': 'Quellen',
     'nav.settings': 'Einstellungen',
 
-    'shell.local': 'Lokale Bibliothek',
-    'shell.library': 'DEINE BIBLIOTHEK',
-    'shell.tagline': 'FÜR DEINEN BILDSCHIRM',
-    'shell.yourChannels': 'Deine Sender.',
-    'shell.yourGuide': 'Dein Programm.',
-    'shell.explore': 'Mit den Pfeiltasten umsehen.',
-    'shell.watch': 'Mit Enter ansehen.',
     'shell.preview':
       'Entwicklungsvorschau · {channels} künstliche Sender · Native Importe und Wiedergabe sind deaktiviert.',
 
@@ -52,8 +45,10 @@ export const de: Translation = {
     'filters.allSources': 'Alle Quellen',
     'filters.group': 'Gruppe',
     'filters.allGroups': 'Alle Gruppen',
+    'filters.noMatch': 'Keine passenden Sender',
+    'filters.noMatchHint': 'Prüfe die Schreibweise oder versuche es mit anderen Filtern.',
+    'filters.clear': 'Filter zurücksetzen',
 
-    'channels.eyebrow': 'FINDE ETWAS GUTES',
     'channels.count': {
       one: '{count} Sender in deiner Bibliothek',
       other: '{count} Sender in deiner Bibliothek',
@@ -66,8 +61,6 @@ export const de: Translation = {
       'Füge eine M3U-Quelle hinzu oder setze deine Filter zurück, um Sender zu finden.',
     'channels.grid': 'Senderübersicht',
     'channels.play': '{name} abspielen',
-    'channels.withGuide': 'PROGRAMM',
-    'channels.withoutGuide': 'SENDER',
     'channels.hintExplore': 'Pfeiltasten zum Umsehen',
     'channels.hintWatch': 'Enter zum Ansehen',
     'channels.hintActions': 'Menü / M für Aktionen',
@@ -77,24 +70,21 @@ export const de: Translation = {
     'channels.guideMissing': 'Kein Programm zugeordnet',
     'channels.watch': 'Sender ansehen',
 
-    'favorites.eyebrow': 'DEINE AUSWAHL',
     'favorites.empty': 'Behalte deine Favoriten griffbereit.',
     'favorites.emptyHint':
       'Speichere über „Senderaktionen“ die Sender, die du am häufigsten siehst.',
     'favorites.add': 'Zu Favoriten hinzufügen',
     'favorites.remove': 'Aus Favoriten entfernen',
 
-    'guide.eyebrow': 'PLANE DEINEN FERNSEHABEND',
     'guide.timezone': '{date} · Zeiten in der Zeitzone deines Geräts',
     'guide.window': 'Zeitfenster des Programms',
-    'guide.previous': 'Drei Stunden zurück',
+    'guide.previous': 'Früher',
     'guide.now': 'Jetzt',
-    'guide.next': 'Drei Stunden vor',
+    'guide.next': 'Später',
     'guide.opening': 'Das Programm wird geöffnet …',
     'guide.empty': 'Hier erscheint dein Programm.',
     'guide.emptyHint':
       'Füge unter „Quellen“ eine Playlist und einen XMLTV-Feed hinzu oder setze deine Senderfilter zurück.',
-    'guide.channel': 'SENDER',
     'guide.loading': 'Programm wird geladen …',
     'guide.noData': 'Keine Programmdaten · Live ansehen',
     'guide.programme': '{title}, {time}. {channel} live ansehen.',
@@ -104,7 +94,6 @@ export const de: Translation = {
     'guide.help':
       'Mit „Hoch“ und „Runter“ behältst du die gewählte Zeit bei. Mit „Links“ und „Rechts“ wechselst du die Sendung. Enter zeigt den Sender live.',
 
-    'countries.eyebrow': 'EINE WELT VOLLER SENDER',
     'countries.hint': 'Entdecke die Länder, die in deinen Quellen vorkommen.',
     'countries.search': 'Länder suchen',
     'countries.searchPlaceholder': 'Finde ein Land',
@@ -114,7 +103,6 @@ export const de: Translation = {
     'countries.emptyHint':
       'Länder stammen aus M3U-Länderangaben, aus einer iptv-org-Auswahl oder aus dem Standardland einer Quelle.',
 
-    'sources.eyebrow': 'GANZ NACH DEINEM GESCHMACK',
     'sources.hint': 'Nutze deine eigenen Playlists. Behalte die Kontrolle über deine Bibliothek.',
     'sources.empty': 'Ein neuer Anfang.',
     'sources.emptyHint':
@@ -154,7 +142,6 @@ export const de: Translation = {
     'phase.activating': 'Katalog wird gespeichert',
     'phase.ready': 'Fertig',
 
-    'form.eyebrow': 'ERWEITERE DEINE BIBLIOTHEK',
     'form.title': 'Neue Quelle',
     'form.type': 'Art der Quelle',
     'form.typePlaylist': 'Eigene M3U-Playlist',
@@ -288,8 +275,6 @@ export const de: Translation = {
     'player.tryVariant': 'Stream {number} versuchen',
     'player.backToChannels': 'Zurück zu den Sendern',
     'player.back': 'Zurück',
-    'player.liveTv': 'LIVE-TV',
-    'player.watching': 'DU SIEHST GERADE',
     'player.live': 'LIVE',
     'player.controls': 'Wiedergabesteuerung',
     'player.position': 'Position',

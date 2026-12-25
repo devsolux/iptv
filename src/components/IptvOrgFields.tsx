@@ -67,6 +67,7 @@ function CodeField({
       {label} <span className="optional">{hint}</span>
       <div className="code-field">
         <input
+          className="text-field"
           data-focus
           id={id}
           dir="ltr"
@@ -209,13 +210,15 @@ export function IptvOrgFields({
               <option value="origin">{t('org.modeOrigin')}</option>
             </select>
           </label>
-          <Toggle
-            name="org-international"
-            label={t('org.international')}
-            checked={values.includeInternational}
-            disabled={disabled}
-            onChange={(value) => set('includeInternational', value)}
-          />
+          <div className="toggle-group">
+            <Toggle
+              name="org-international"
+              label={t('org.international')}
+              checked={values.includeInternational}
+              disabled={disabled}
+              onChange={(value) => set('includeInternational', value)}
+            />
+          </div>
         </>
       )}
       <CodeField
@@ -307,7 +310,7 @@ export function IptvOrgFields({
           </p>
         </>
       )}
-      <div className="option-grid">
+      <div className="toggle-group">
         <Toggle
           name="org-geo"
           label={t('org.excludeGeo')}
@@ -328,7 +331,7 @@ export function IptvOrgFields({
       </p>
       {catalogueMode && (
         <>
-          <div className="option-grid">
+          <div className="toggle-group">
             <Toggle
               name="org-nsfw"
               label={t('org.excludeAdult')}
@@ -385,6 +388,7 @@ export function IptvOrgFields({
           <label htmlFor="iptv-org-refresh">
             {t('org.hours')} <span className="optional">{t('org.hoursHint')}</span>
             <input
+              className="text-field"
               data-focus
               id="iptv-org-refresh"
               type="number"
@@ -401,6 +405,7 @@ export function IptvOrgFields({
       <label htmlFor="iptv-org-aliases">
         {t('org.aliases')} <span className="optional">{t('org.aliasesHint')}</span>
         <textarea
+          className="text-field"
           dir="ltr"
           data-focus
           id="iptv-org-aliases"
@@ -417,6 +422,7 @@ export function IptvOrgFields({
         {t('org.api')}{' '}
         <span className="optional">{t('org.baseHint', { url: DEFAULT_API_BASE })}</span>
         <input
+          className="text-field"
           dir="ltr"
           data-focus
           id="iptv-org-api"
@@ -434,6 +440,7 @@ export function IptvOrgFields({
         {t('org.playlistBase')}{' '}
         <span className="optional">{t('org.baseHint', { url: DEFAULT_PLAYLIST_BASE })}</span>
         <input
+          className="text-field"
           dir="ltr"
           data-focus
           id="iptv-org-playlists"

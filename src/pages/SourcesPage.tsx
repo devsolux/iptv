@@ -189,7 +189,6 @@ export default function SourcesPage() {
     >
       <header className="page-heading">
         <div>
-          <span className="eyebrow">{t('sources.eyebrow')}</span>
           <h1 id="sources-title">{t('nav.sources')}</h1>
           <p className="muted">{t('sources.hint')}</p>
         </div>
@@ -218,7 +217,7 @@ export default function SourcesPage() {
               <article className="source-card" key={source.id}>
                 <div className="source-card-heading">
                   <span className="source-symbol">
-                    <Icon name="sources" size={26} />
+                    <Icon name="sources" size={24} />
                   </span>
                   <div>
                     <h2>
@@ -282,7 +281,7 @@ export default function SourcesPage() {
                   <button
                     type="button"
                     data-focus
-                    className="button quiet"
+                    className="button destructive"
                     disabled={Boolean(busy) || isPreview}
                     onClick={() => {
                       setRemoveError(null);
@@ -310,7 +309,6 @@ export default function SourcesPage() {
           onInput={(event) => (event.target as Field).setCustomValidity?.('')}
           autoComplete="off"
         >
-          <span className="eyebrow">{t('form.eyebrow')}</span>
           <h2>{t('form.title')}</h2>
           <fieldset className="source-type" disabled={saving}>
             <legend className="sr-only">{t('form.type')}</legend>
@@ -340,6 +338,7 @@ export default function SourcesPage() {
           <label>
             {t('form.name')}
             <input
+              className="text-field"
               id="page-focus-start"
               data-focus
               name="name"
@@ -355,6 +354,7 @@ export default function SourcesPage() {
             <label>
               {t('form.playlist')}
               <input
+                className="text-field"
                 dir="ltr"
                 data-focus
                 name="playlist"
@@ -379,6 +379,7 @@ export default function SourcesPage() {
           <label>
             {t('form.guides')} <span className="optional">{t('form.guidesHint')}</span>
             <textarea
+              className="text-field"
               dir="ltr"
               data-focus
               name="epg"
@@ -395,6 +396,7 @@ export default function SourcesPage() {
               <label>
                 {t('form.country')} <span className="optional">{t('form.countryHint')}</span>
                 <input
+                  className="text-field"
                   dir="ltr"
                   data-focus
                   name="country"
@@ -408,6 +410,7 @@ export default function SourcesPage() {
               <label>
                 {t('form.hosts')} <span className="optional">{t('form.hostsHint')}</span>
                 <textarea
+                  className="text-field"
                   dir="ltr"
                   data-focus
                   name="cdn"
@@ -421,26 +424,28 @@ export default function SourcesPage() {
               </label>
             </>
           )}
-          <label className="checkbox-label" key={`http-${kind}`}>
-            <input
-              data-focus
-              name="http"
-              type="checkbox"
-              defaultChecked={kind === 'iptv-org'}
-              disabled={saving || isPreview}
-            />
-            <span>{t(kind === 'iptv-org' ? 'form.httpOrg' : 'form.http')}</span>
-          </label>
-          {kind === 'm3u' && (
-            <label className="checkbox-label">
-              <input data-focus name="lan" type="checkbox" disabled={saving || isPreview} />
-              <span>{t('form.lan')}</span>
+          <div className="toggle-group">
+            <label className="checkbox-label" key={`http-${kind}`}>
+              <input
+                data-focus
+                name="http"
+                type="checkbox"
+                defaultChecked={kind === 'iptv-org'}
+                disabled={saving || isPreview}
+              />
+              <span>{t(kind === 'iptv-org' ? 'form.httpOrg' : 'form.http')}</span>
             </label>
-          )}
-          <label className="checkbox-label">
-            <input data-focus name="tls" type="checkbox" disabled={saving || isPreview} />
-            <span>{t('form.certificates')}</span>
-          </label>
+            {kind === 'm3u' && (
+              <label className="checkbox-label">
+                <input data-focus name="lan" type="checkbox" disabled={saving || isPreview} />
+                <span>{t('form.lan')}</span>
+              </label>
+            )}
+            <label className="checkbox-label">
+              <input data-focus name="tls" type="checkbox" disabled={saving || isPreview} />
+              <span>{t('form.certificates')}</span>
+            </label>
+          </div>
           <p className="field-help">{t(kind === 'iptv-org' ? 'form.trustOrg' : 'form.trust')}</p>
           <button
             type="submit"

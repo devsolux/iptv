@@ -5,7 +5,37 @@ import type { Source } from '../lib/contracts';
 import type { Text } from '../lib/i18n/catalog';
 import { useI18n } from '../store/language';
 import { useUiStore } from '../store/ui';
+import { Empty } from './Feedback';
 import { Icon } from './Icon';
+import { focusPageStart } from './Shell';
+
+/** Filters that find nothing are something else than a library without channels. */
+export function useFiltered() {
+  return useUiStore((s) => Boolean(s.search || s.sourceId || s.group || s.country));
+}
+export function NoMatches() {
+  const { t } = useI18n();
+  return (
+    <Empty title={t('filters.noMatch')} icon="search">
+      <p>{t('filters.noMatchHint')}</p>
+      <button
+        type="button"
+        data-focus
+        className="button primary"
+        onClick={() => {
+          const ui = useUiStore.getState();
+          ui.setSource(null);
+          ui.setGroup(null);
+          ui.setCountry(null);
+          ui.setSearch('');
+          focusPageStart();
+        }}
+      >
+        {t('filters.clear')}
+      </button>
+    </Empty>
+  );
+}
 export function Filters({ onEnterContent }: { onEnterContent: () => void }) {
   const { t, text, country: countryName } = useI18n();
   const search = useUiStore((s) => s.search);
@@ -65,7 +95,7 @@ export function Filters({ onEnterContent }: { onEnterContent: () => void }) {
     >
       <div className="filters">
         <label className="search-field">
-          <Icon name="search" />
+          <Icon name="search" size={18} />
           <span className="sr-only">{t('filters.search')}</span>
           <input
             id="page-focus-start"
@@ -80,7 +110,7 @@ export function Filters({ onEnterContent }: { onEnterContent: () => void }) {
           />
         </label>
         <label className="select-field">
-          <span>{t('filters.source')}</span>
+          <span className="sr-only">{t('filters.source')}</span>
           <select
             data-focus
             aria-label={t('filters.source')}
@@ -96,7 +126,7 @@ export function Filters({ onEnterContent }: { onEnterContent: () => void }) {
           </select>
         </label>
         <label className="select-field">
-          <span>{t('filters.group')}</span>
+          <span className="sr-only">{t('filters.group')}</span>
           <select
             data-focus
             aria-label={t('filters.group')}

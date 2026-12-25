@@ -13,6 +13,11 @@ What changes for people who use IPTV, the newest version first. A release takes 
 
 ### Changed
 
+- A new, calmer look after Apple's design guidelines: black background, larger text, a floating sidebar and large channel tiles that rise when you select them. Channels without artwork show their initials on a color of their own.
+- On phones the menu is a bar at the bottom, channels stand in two columns, and the guide shows an hour and a half in readable cells.
+- The guide marks the current time and the programmes that are on air.
+- A right click on a channel opens its actions, and a dialog starts on its main choice instead of the close button.
+- A search without a result says so and offers to clear the filters.
 - The Mac app comes as one file for Apple silicon and one for Intel instead of a universal one.
 - Windows has one installer. It installs only for the current user and needs no administrator rights. It replaces the `.msi`.
 - Linux has only the `.AppImage`. The `.deb` and `.rpm` packages are gone.
@@ -21,6 +26,8 @@ What changes for people who use IPTV, the newest version first. A release takes 
 
 ### Fixed
 
+- On narrow windows the search field of the Countries page no longer fills the screen.
+- Dark channel logos are visible.
 - The player no longer shows a meaningless delay for live streams that report no end.
 - HLS playlists whose advertising or metadata tags name other hosts play again.
 - Players no longer poll low-latency HLS streams several times per second.

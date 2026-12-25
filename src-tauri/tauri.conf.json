@@ -19,7 +19,9 @@
         "height": 800,
         "minWidth": 720,
         "minHeight": 480,
-        "backgroundColor": "#0d1320",
+        "backgroundColor": "#000000",
+        "theme": "Dark",
+        "titleBarStyle": "Transparent",
         "fullscreen": false
       }
     ],

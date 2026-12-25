@@ -1,4 +1,5 @@
 import { useStore } from 'zustand';
+import { version } from '../../package.json';
 import { languageInfo, languages } from '../lib/i18n/languages';
 import { languageStore, useI18n } from '../store/language';
 import { ErrorNotice } from './Feedback';
@@ -24,8 +25,9 @@ export function Settings({ onClose }: { onClose: () => void }) {
       <fieldset className="language-options" aria-describedby="language-hint">
         <legend>{t('settings.language')}</legend>
         {options.map(({ id, name, lang, dir }) => (
-          <label key={id ?? 'auto'} className={preference === id ? 'is-selected' : undefined}>
+          <label key={id ?? 'auto'} className="language-option">
             <input
+              className="language-check"
               data-focus
               type="radio"
               name="language"
@@ -51,6 +53,7 @@ export function Settings({ onClose }: { onClose: () => void }) {
       <p className="field-help" id="language-hint">
         {t('settings.hint')}
       </p>
+      <p className="app-version">IPTV {version}</p>
     </Modal>
   );
 }

@@ -21,13 +21,6 @@ const messages = {
   'nav.sources': 'Sources',
   'nav.settings': 'Settings',
 
-  'shell.local': 'Local library',
-  'shell.library': 'YOUR LIBRARY',
-  'shell.tagline': 'MADE FOR YOUR SCREEN',
-  'shell.yourChannels': 'Your channels.',
-  'shell.yourGuide': 'Your guide.',
-  'shell.explore': 'Arrow keys to explore.',
-  'shell.watch': 'Enter to watch.',
   'shell.preview':
     'Development preview · {channels} synthetic channels · Native imports and playback are disabled.',
 
@@ -51,8 +44,10 @@ const messages = {
   'filters.allSources': 'All sources',
   'filters.group': 'Group',
   'filters.allGroups': 'All groups',
+  'filters.noMatch': 'No matching channels',
+  'filters.noMatchHint': 'Check the spelling or try other filters.',
+  'filters.clear': 'Clear filters',
 
-  'channels.eyebrow': 'FIND SOMETHING GOOD',
   'channels.count': {
     one: '{count} channel in your library',
     other: '{count} channels in your library',
@@ -64,8 +59,6 @@ const messages = {
   'channels.emptyHint': 'Add an M3U source or clear your filters to find channels.',
   'channels.grid': 'Channel grid',
   'channels.play': 'Play {name}',
-  'channels.withGuide': 'GUIDE',
-  'channels.withoutGuide': 'CHANNEL',
   'channels.hintExplore': 'Arrow keys to explore',
   'channels.hintWatch': 'Enter to watch',
   'channels.hintActions': 'Menu / M for actions',
@@ -75,22 +68,19 @@ const messages = {
   'channels.guideMissing': 'No guide match',
   'channels.watch': 'Watch channel',
 
-  'favorites.eyebrow': 'YOUR SHORTLIST',
   'favorites.empty': 'Keep your favorites close.',
   'favorites.emptyHint': 'Use Channel actions to save the channels you watch most.',
   'favorites.add': 'Add to favorites',
   'favorites.remove': 'Remove favorite',
 
-  'guide.eyebrow': 'PLAN YOUR VIEWING',
   'guide.timezone': '{date} · Times shown in your device timezone',
   'guide.window': 'Guide time window',
-  'guide.previous': 'Previous three hours',
+  'guide.previous': 'Earlier',
   'guide.now': 'Now',
-  'guide.next': 'Next three hours',
+  'guide.next': 'Later',
   'guide.opening': 'Opening the guide…',
   'guide.empty': 'Your guide is waiting.',
   'guide.emptyHint': 'Add a playlist and an XMLTV feed in Sources, or clear your channel filters.',
-  'guide.channel': 'CHANNEL',
   'guide.loading': 'Loading guide…',
   'guide.noData': 'No guide data · Watch live',
   'guide.programme': '{title}, {time}. Watch {channel} live.',
@@ -100,7 +90,6 @@ const messages = {
   'guide.help':
     'Up and down keep your selected time. Left and right explore programmes. Enter watches the channel live.',
 
-  'countries.eyebrow': 'A WORLD OF CHANNELS',
   'countries.hint': 'Explore the countries represented in your sources.',
   'countries.search': 'Search countries',
   'countries.searchPlaceholder': 'Find a country',
@@ -110,7 +99,6 @@ const messages = {
   'countries.emptyHint':
     'Countries come from M3U country tags, iptv-org selections or the default country configured with a source.',
 
-  'sources.eyebrow': 'MAKE IT YOURS',
   'sources.hint': 'Bring your own playlists. Keep control of your library.',
   'sources.empty': 'A fresh start.',
   'sources.emptyHint':
@@ -147,7 +135,6 @@ const messages = {
   'phase.activating': 'Saving the catalogue',
   'phase.ready': 'Ready',
 
-  'form.eyebrow': 'ADD TO YOUR LIBRARY',
   'form.title': 'New source',
   'form.type': 'Source type',
   'form.typePlaylist': 'Own M3U playlist',
@@ -278,8 +265,6 @@ const messages = {
   'player.tryVariant': 'Try stream {number}',
   'player.backToChannels': 'Back to channels',
   'player.back': 'Back',
-  'player.liveTv': 'LIVE TV',
-  'player.watching': 'NOW WATCHING',
   'player.live': 'LIVE',
   'player.controls': 'Playback controls',
   'player.position': 'Position',

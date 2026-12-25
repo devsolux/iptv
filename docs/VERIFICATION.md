@@ -650,6 +650,25 @@ The first run of the browser suite failed in `arrow keys follow the reading dire
 
 Not executed: the Linux and Windows builds, a run of `release.yml`, installing the APK on a device, any playback.
 
+## New design (December 25, 2026)
+
+The interface follows Apple's Human Interface Guidelines: dark system colors, the font of the system, surfaces that differ in lightness instead of borders, no text below 11 px. `src/styles/app.css` was rewritten; 18 texts that only decorated were removed and three for a search without a result were added in all six languages. The window is black with a title bar in the same color. The player ignores a seekable range without an end, which Chromium reports for continuous live streams.
+
+| Check | Result |
+| --- | --- |
+| `npm run typecheck`, `npm run lint` | Passed. Biome reports 1 info that existed before; the 8 style warnings are gone |
+| `npm test` | 34 passed, 1 of them new: streams without an end |
+| Playwright suite in Chromium | 29 passed, 3 of them new: clearing filters, the right click, phones. It ran with a scratch configuration (4 workers, no retries) on port 1437 |
+| rustfmt, Clippy `-D warnings`, `cargo test --workspace --locked` with Rust 1.101.0 | Passed; 44 tests, 4 live checks ignored |
+| `make build-native` on macOS arm64 | Passed: release binary with version 1.0.0 |
+| `make verify-source`, `make verify-release` | Passed |
+| Screens in Chromium at 390, 960, 1280 and 1920 px and in Arabic | Looked at: channels, guide, countries, favorites, sources, dialogs, no result, player |
+| Dark, light and colored logos on the channel tile | Looked at with drawn stand-ins, not with real artwork |
+| Player with a recorded and an endless WebM test clip in Chromium | Played; controls, sliders and stream choice looked at |
+| Six screens in WKWebView of macOS, in German | Looked at. They showed that a scrollbar that takes room moved the guide away from its time axis; the lists now allow for it |
+
+Not executed: the application window itself with its new title bar; Windows and Linux; a phone or Fire TV; Chromium 84; a screen reader; playback of real channels. `docs/iptv.png` shows the preview with made-up channels.
+
 ## Defects found by this verification
 
 Running the real toolchain for the first time exposed defects that are now fixed and covered:
@@ -672,7 +691,7 @@ Signed Android packages and installing them on a device; macOS Developer ID sign
 - Release run 38437449018 (`v1.0.0`) failed on the macOS `lipo` check and the Android `platforms;android-37` install; fixed on October 13, 2026 (see "Release workflow repair"). Resolved: release run 38444833311 for `v1.0.0` completed green the same day (see "Workflow update").
 - Resolved on December 4, 2026: `npm audit` no longer reports the `minimatch` advisory GHSA-g3hv-75wg-m249, and `make audit` passes since `cookie` 0.18.3 and `url` 2.5.9 fixed RUSTSEC-2026-0594 and RUSTSEC-2026-0592 (see "Dependency and runtime upgrade").
 - Tauri 2.13 changed Android back handling; check Back on a device and run `make build-android-debug` before the next release.
-- On screens below 720 px the search field of the Countries page is as high as the screen (`flex-basis: 100%` in a column). This is older than the change of December 25, 2026.
+- Resolved on December 25, 2026: on screens below 720 px the search field of the Countries page was as high as the screen (see "New design").
 - `make test-e2e` on its own reuses any server already listening on port 1420, even another project's. `make ci` starts its own and fails if the port is taken.
 
 ## Release acceptance checklist

@@ -8,6 +8,7 @@ import { focusNavigation, focusPageStart } from '../components/Shell';
 import { useColumns } from '../hooks/useColumns';
 import { useDpadFocus } from '../hooks/useDpadFocus';
 import { readingKey } from '../hooks/useDpadScope';
+import { useScrollbarSpace } from '../hooks/useScrollbarSpace';
 import { api, errorMessage } from '../lib/bridge';
 import type { Text } from '../lib/i18n/catalog';
 import { useI18n } from '../store/language';
@@ -23,7 +24,8 @@ export default function CountriesPage() {
   const [search, setSearch] = useState('');
   const navigate = useNavigate();
   const viewport = useRef<HTMLElement>(null);
-  const columns = useColumns(viewport, 220);
+  const columns = useColumns(viewport, 240, 240);
+  useScrollbarSpace(viewport);
   const visible = useMemo(
     () =>
       countries.filter(
@@ -39,7 +41,7 @@ export default function CountriesPage() {
   const virtual = useVirtualizer({
     count: Math.ceil(visible.length / columns),
     getScrollElement: () => viewport.current,
-    estimateSize: () => 190,
+    estimateSize: () => 86,
     overscan: 2,
   });
   const focus = useDpadFocus({
@@ -81,13 +83,12 @@ export default function CountriesPage() {
     <section className="page catalogue-page">
       <header className="page-heading">
         <div>
-          <span className="eyebrow">{t('countries.eyebrow')}</span>
           <h1>{t('nav.countries')}</h1>
           <p className="muted">{t('countries.hint')}</p>
         </div>
       </header>
       <label className="search-field country-search">
-        <Icon name="search" />
+        <Icon name="search" size={18} />
         <span className="sr-only">{t('countries.search')}</span>
         <input
           id="page-focus-start"
@@ -106,7 +107,10 @@ export default function CountriesPage() {
       {error && <ErrorNotice message={error} />}
       {loading && <Loading />}
       {!loading && !visible.length && (
-        <Empty title={t(countries.length ? 'countries.noMatch' : 'countries.empty')}>
+        <Empty
+          title={t(countries.length ? 'countries.noMatch' : 'countries.empty')}
+          icon={countries.length ? 'search' : 'globe'}
+        >
           <p>{t('countries.emptyHint')}</p>
           <Link className="button primary" to="/sources">
             {t('common.manageSources')}
@@ -135,7 +139,7 @@ export default function CountriesPage() {
           {virtual.getVirtualItems().map((row) => (
             <div
               key={row.key}
-              className="channel-row"
+              className="channel-row country-row"
               style={
                 {
                   transform: `translateY(${row.start}px)`,
@@ -157,7 +161,9 @@ export default function CountriesPage() {
                     >
                       <Flag code={country.code} />
                       <strong>{countryName(country.code)}</strong>
-                      <span>{t('countries.count', { count: country.count })}</span>
+                      <span className="country-count">
+                        {t('countries.count', { count: country.count })}
+                      </span>
                     </button>
                   ) : null;
                 },

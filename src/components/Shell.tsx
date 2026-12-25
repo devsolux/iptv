@@ -1,4 +1,4 @@
-import { IonContent, IonHeader, IonPage, IonTitle, IonToolbar } from '@ionic/react';
+import { IonContent, IonPage } from '@ionic/react';
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet } from 'react-router';
 import { version } from '../../package.json';
@@ -45,70 +45,47 @@ export function Shell() {
   }, []);
   return (
     <IonPage>
-      <IonHeader className="ion-no-border">
-        <IonToolbar className="app-toolbar">
-          <IonTitle>
-            <span className="brand">
-              <img src="/icon.png" alt="" />
-              IPTV<span className="brand-version">{version}</span>
-            </span>
-          </IonTitle>
-          <div slot="end" className="header-actions">
-            <span className="local-label">
-              <span className="status-dot" />
-              {t('shell.local')}
-            </span>
-          </div>
-        </IonToolbar>
-      </IonHeader>
       <IonContent scrollY={false} className="shell-content">
         <div className="app-layout">
           <aside className="sidebar">
-            <p className="nav-label">{t('shell.library')}</p>
-            <nav
-              id="primary-navigation"
-              aria-label={t('nav.label')}
-              onKeyDown={(event) => {
-                if (readingKey(event) === 'ArrowRight') {
-                  event.preventDefault();
-                  focusPageStart();
-                } else dpadScope(event);
-              }}
-            >
-              {links.map((link) => (
-                <NavLink
-                  data-focus
-                  key={link.to}
-                  to={link.to}
-                  className={({ isActive }) => `nav-item${isActive ? ' active' : ''}`}
-                >
-                  <Icon name={link.icon} />
-                  <span>{t(link.text)}</span>
-                </NavLink>
-              ))}
-              <button
-                type="button"
-                data-focus
-                className="nav-item"
-                aria-haspopup="dialog"
-                onClick={() => setSettings(true)}
-              >
-                <Icon name="settings" />
-                <span>{t('nav.settings')}</span>
-              </button>
-            </nav>
-            <div className="sidebar-note">
-              <span className="eyebrow">{t('shell.tagline')}</span>
-              <p>
-                {t('shell.yourChannels')}
-                <br />
-                {t('shell.yourGuide')}
+            <div className="sidebar-panel">
+              <p className="brand">
+                <img src="/icon.png" alt="" />
+                <strong>IPTV</strong>
+                <small>{version}</small>
               </p>
-              <small>
-                {t('shell.explore')}
-                <br />
-                {t('shell.watch')}
-              </small>
+              <nav
+                id="primary-navigation"
+                aria-label={t('nav.label')}
+                onKeyDown={(event) => {
+                  if (readingKey(event) === 'ArrowRight') {
+                    event.preventDefault();
+                    focusPageStart();
+                  } else dpadScope(event);
+                }}
+              >
+                {links.map((link) => (
+                  <NavLink
+                    data-focus
+                    key={link.to}
+                    to={link.to}
+                    className={({ isActive }) => `nav-item${isActive ? ' active' : ''}`}
+                  >
+                    <Icon name={link.icon} />
+                    <span>{t(link.text)}</span>
+                  </NavLink>
+                ))}
+                <button
+                  type="button"
+                  data-focus
+                  className="nav-item nav-settings"
+                  aria-haspopup="dialog"
+                  onClick={() => setSettings(true)}
+                >
+                  <Icon name="settings" />
+                  <span>{t('nav.settings')}</span>
+                </button>
+              </nav>
             </div>
           </aside>
           <main className="workspace" id="workspace">

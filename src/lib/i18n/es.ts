@@ -23,13 +23,6 @@ export const es: Translation = {
     'nav.sources': 'Fuentes',
     'nav.settings': 'Ajustes',
 
-    'shell.local': 'Biblioteca local',
-    'shell.library': 'TU BIBLIOTECA',
-    'shell.tagline': 'HECHO PARA TU PANTALLA',
-    'shell.yourChannels': 'Tus canales.',
-    'shell.yourGuide': 'Tu guía.',
-    'shell.explore': 'Flechas para explorar.',
-    'shell.watch': 'Intro para ver.',
     'shell.preview':
       'Vista previa de desarrollo · {channels} canales sintéticos · Las importaciones y la reproducción nativas están desactivadas.',
 
@@ -54,8 +47,10 @@ export const es: Translation = {
     'filters.allSources': 'Todas las fuentes',
     'filters.group': 'Grupo',
     'filters.allGroups': 'Todos los grupos',
+    'filters.noMatch': 'No hay canales que coincidan',
+    'filters.noMatchHint': 'Revisa la ortografía o prueba con otros filtros.',
+    'filters.clear': 'Borrar filtros',
 
-    'channels.eyebrow': 'ENCUENTRA ALGO BUENO',
     'channels.count': {
       one: '{count} canal en tu biblioteca',
       many: '{count} de canales en tu biblioteca',
@@ -68,8 +63,6 @@ export const es: Translation = {
     'channels.emptyHint': 'Añade una fuente M3U o borra los filtros para encontrar canales.',
     'channels.grid': 'Cuadrícula de canales',
     'channels.play': 'Reproducir {name}',
-    'channels.withGuide': 'GUÍA',
-    'channels.withoutGuide': 'CANAL',
     'channels.hintExplore': 'Flechas para explorar',
     'channels.hintWatch': 'Intro para ver',
     'channels.hintActions': 'Menú / M para acciones',
@@ -83,23 +76,20 @@ export const es: Translation = {
     'channels.guideMissing': 'Sin guía asignada',
     'channels.watch': 'Ver canal',
 
-    'favorites.eyebrow': 'TU SELECCIÓN',
     'favorites.empty': 'Ten a mano tus favoritos.',
     'favorites.emptyHint': 'Usa «Acciones del canal» para guardar los canales que más ves.',
     'favorites.add': 'Añadir a favoritos',
     'favorites.remove': 'Quitar de favoritos',
 
-    'guide.eyebrow': 'PLANIFICA LO QUE VAS A VER',
     'guide.timezone': '{date} · Horas en la zona horaria de tu dispositivo',
     'guide.window': 'Franja horaria de la guía',
-    'guide.previous': 'Tres horas anteriores',
+    'guide.previous': 'Antes',
     'guide.now': 'Ahora',
-    'guide.next': 'Tres horas siguientes',
+    'guide.next': 'Después',
     'guide.opening': 'Abriendo la guía…',
     'guide.empty': 'Tu guía te está esperando.',
     'guide.emptyHint':
       'Añade una lista de reproducción y una guía XMLTV en «Fuentes», o borra los filtros de canales.',
-    'guide.channel': 'CANAL',
     'guide.loading': 'Cargando la guía…',
     'guide.noData': 'Sin datos de guía · Ver en directo',
     'guide.programme': '{title}, {time}. Ver {channel} en directo.',
@@ -109,7 +99,6 @@ export const es: Translation = {
     'guide.help':
       'Arriba y abajo mantienen la hora que has elegido. Izquierda y derecha recorren los programas. Intro abre el canal en directo.',
 
-    'countries.eyebrow': 'UN MUNDO DE CANALES',
     'countries.hint': 'Explora los países que aparecen en tus fuentes.',
     'countries.search': 'Buscar países',
     'countries.searchPlaceholder': 'Busca un país',
@@ -123,7 +112,6 @@ export const es: Translation = {
     'countries.emptyHint':
       'Los países proceden de las etiquetas de país M3U, de las selecciones de iptv-org o del país predeterminado de una fuente.',
 
-    'sources.eyebrow': 'HAZLO TUYO',
     'sources.hint': 'Trae tus propias listas de reproducción. Mantén el control de tu biblioteca.',
     'sources.empty': 'Un nuevo comienzo.',
     'sources.emptyHint':
@@ -164,7 +152,6 @@ export const es: Translation = {
     'phase.activating': 'Guardando el catálogo',
     'phase.ready': 'Lista',
 
-    'form.eyebrow': 'AMPLÍA TU BIBLIOTECA',
     'form.title': 'Nueva fuente',
     'form.type': 'Tipo de fuente',
     'form.typePlaylist': 'Lista M3U propia',
@@ -297,8 +284,6 @@ export const es: Translation = {
     'player.tryVariant': 'Probar emisión {number}',
     'player.backToChannels': 'Volver a los canales',
     'player.back': 'Atrás',
-    'player.liveTv': 'TV EN DIRECTO',
-    'player.watching': 'ESTÁS VIENDO',
     'player.live': 'EN DIRECTO',
     'player.controls': 'Controles de reproducción',
     'player.position': 'Posición',

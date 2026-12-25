@@ -20,13 +20,6 @@ export const tr: Translation = {
     'nav.sources': 'Kaynaklar',
     'nav.settings': 'Ayarlar',
 
-    'shell.local': 'Yerel kitaplık',
-    'shell.library': 'KİTAPLIĞIN',
-    'shell.tagline': 'EKRANIN İÇİN HAZIRLANDI',
-    'shell.yourChannels': 'Senin kanalların.',
-    'shell.yourGuide': 'Senin rehberin.',
-    'shell.explore': 'Keşfetmek için ok tuşları.',
-    'shell.watch': 'İzlemek için Enter.',
     'shell.preview':
       'Geliştirme önizlemesi · {channels} yapay kanal · Yerel içe aktarma ve oynatma kapalı.',
 
@@ -51,8 +44,10 @@ export const tr: Translation = {
     'filters.allSources': 'Tüm kaynaklar',
     'filters.group': 'Grup',
     'filters.allGroups': 'Tüm gruplar',
+    'filters.noMatch': 'Eşleşen kanal yok',
+    'filters.noMatchHint': 'Yazımı kontrol et veya başka filtreler dene.',
+    'filters.clear': 'Filtreleri temizle',
 
-    'channels.eyebrow': 'GÜZEL BİR ŞEY BUL',
     'channels.count': {
       one: 'Kitaplığında {count} kanal var',
       other: 'Kitaplığında {count} kanal var',
@@ -64,8 +59,6 @@ export const tr: Translation = {
     'channels.emptyHint': 'Kanal bulmak için bir M3U kaynağı ekle veya filtrelerini temizle.',
     'channels.grid': 'Kanal listesi',
     'channels.play': '{name} kanalını oynat',
-    'channels.withGuide': 'REHBER',
-    'channels.withoutGuide': 'KANAL',
     'channels.hintExplore': 'Keşfetmek için ok tuşları',
     'channels.hintWatch': 'İzlemek için Enter',
     'channels.hintActions': 'İşlemler için Menü / M',
@@ -75,23 +68,20 @@ export const tr: Translation = {
     'channels.guideMissing': 'Rehber eşleşmesi yok',
     'channels.watch': 'Kanalı izle',
 
-    'favorites.eyebrow': 'SEÇTİKLERİN',
     'favorites.empty': 'Favorilerin hep elinin altında olsun.',
     'favorites.emptyHint': 'En çok izlediğin kanalları “Kanal işlemleri” ile kaydet.',
     'favorites.add': 'Favorilere ekle',
     'favorites.remove': 'Favorilerden çıkar',
 
-    'guide.eyebrow': 'İZLEYECEKLERİNİ PLANLA',
     'guide.timezone': '{date} · Saatler cihazının saat dilimine göre',
     'guide.window': 'Rehberin zaman aralığı',
-    'guide.previous': 'Önceki üç saat',
+    'guide.previous': 'Daha erken',
     'guide.now': 'Şimdi',
-    'guide.next': 'Sonraki üç saat',
+    'guide.next': 'Daha geç',
     'guide.opening': 'Rehber açılıyor…',
     'guide.empty': 'Rehberin seni bekliyor.',
     'guide.emptyHint':
       '“Kaynaklar” bölümünde bir oynatma listesi ve XMLTV akışı ekle ya da kanal filtrelerini temizle.',
-    'guide.channel': 'KANAL',
     'guide.loading': 'Rehber yükleniyor…',
     'guide.noData': 'Rehber verisi yok · Canlı izle',
     'guide.programme': '{title}, {time}. {channel} kanalını canlı izle.',
@@ -101,7 +91,6 @@ export const tr: Translation = {
     'guide.help':
       'Yukarı ve aşağı tuşları seçtiğin saati korur. Sol ve sağ tuşlarıyla programlar arasında gezin. Enter kanalı canlı açar.',
 
-    'countries.eyebrow': 'KANALLARLA DOLU BİR DÜNYA',
     'countries.hint': 'Kaynaklarında yer alan ülkeleri keşfet.',
     'countries.search': 'Ülke ara',
     'countries.searchPlaceholder': 'Bir ülke bul',
@@ -111,7 +100,6 @@ export const tr: Translation = {
     'countries.emptyHint':
       'Ülkeler; M3U ülke etiketlerinden, iptv-org seçimlerinden veya kaynağın varsayılan ülkesinden gelir.',
 
-    'sources.eyebrow': 'KENDİNE GÖRE DÜZENLE',
     'sources.hint': 'Kendi oynatma listelerini getir. Kitaplığının kontrolü sende kalsın.',
     'sources.empty': 'Yeni bir başlangıç.',
     'sources.emptyHint':
@@ -148,7 +136,6 @@ export const tr: Translation = {
     'phase.activating': 'Katalog kaydediliyor',
     'phase.ready': 'Hazır',
 
-    'form.eyebrow': 'KİTAPLIĞINA EKLE',
     'form.title': 'Yeni kaynak',
     'form.type': 'Kaynak türü',
     'form.typePlaylist': 'Kendi M3U listem',
@@ -281,8 +268,6 @@ export const tr: Translation = {
     'player.tryVariant': '{number}. yayını dene',
     'player.backToChannels': 'Kanallara dön',
     'player.back': 'Geri',
-    'player.liveTv': 'CANLI TV',
-    'player.watching': 'ŞU AN İZLİYORSUN',
     'player.live': 'CANLI',
     'player.controls': 'Oynatma denetimleri',
     'player.position': 'Konum',

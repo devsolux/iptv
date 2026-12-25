@@ -1,5 +1,8 @@
 import { type RefObject, useLayoutEffect, useState } from 'react';
-export function useColumns(element: RefObject<HTMLElement | null>, minimum = 230) {
+import { NARROW, useMediaQuery } from './useMediaQuery';
+/** As many columns as fit; a phone shows narrower ones. */
+export function useColumns(element: RefObject<HTMLElement | null>, wide: number, narrow: number) {
+  const minimum = useMediaQuery(NARROW) ? narrow : wide;
   const [columns, setColumns] = useState(3);
   useLayoutEffect(() => {
     const target = element.current;

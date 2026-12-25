@@ -21,13 +21,6 @@ export const fr: Translation = {
     'nav.sources': 'Sources',
     'nav.settings': 'Réglages',
 
-    'shell.local': 'Bibliothèque locale',
-    'shell.library': 'VOTRE BIBLIOTHÈQUE',
-    'shell.tagline': 'CONÇU POUR VOTRE ÉCRAN',
-    'shell.yourChannels': 'Vos chaînes.',
-    'shell.yourGuide': 'Votre guide.',
-    'shell.explore': 'Flèches pour explorer.',
-    'shell.watch': 'Entrée pour regarder.',
     'shell.preview':
       'Aperçu de développement · {channels} chaînes fictives · Les importations et la lecture natives sont désactivées.',
 
@@ -53,8 +46,10 @@ export const fr: Translation = {
     'filters.allSources': 'Toutes les sources',
     'filters.group': 'Groupe',
     'filters.allGroups': 'Tous les groupes',
+    'filters.noMatch': 'Aucune chaîne ne correspond',
+    'filters.noMatchHint': 'Vérifiez l’orthographe ou essayez d’autres filtres.',
+    'filters.clear': 'Effacer les filtres',
 
-    'channels.eyebrow': 'TROUVEZ VOTRE BONHEUR',
     'channels.count': {
       one: '{count} chaîne dans votre bibliothèque',
       many: '{count} de chaînes dans votre bibliothèque',
@@ -67,8 +62,6 @@ export const fr: Translation = {
     'channels.emptyHint': 'Ajoutez une source M3U ou effacez vos filtres pour trouver des chaînes.',
     'channels.grid': 'Grille des chaînes',
     'channels.play': 'Lire {name}',
-    'channels.withGuide': 'GUIDE',
-    'channels.withoutGuide': 'CHAÎNE',
     'channels.hintExplore': 'Flèches pour explorer',
     'channels.hintWatch': 'Entrée pour regarder',
     'channels.hintActions': 'Menu / M pour les actions',
@@ -82,24 +75,21 @@ export const fr: Translation = {
     'channels.guideMissing': 'Aucun guide associé',
     'channels.watch': 'Regarder la chaîne',
 
-    'favorites.eyebrow': 'VOTRE SÉLECTION',
     'favorites.empty': 'Gardez vos favoris à portée de main.',
     'favorites.emptyHint':
       'Utilisez «\u00a0Actions de la chaîne\u00a0» pour enregistrer les chaînes que vous regardez le plus.',
     'favorites.add': 'Ajouter aux favoris',
     'favorites.remove': 'Retirer des favoris',
 
-    'guide.eyebrow': 'PRÉPAREZ VOTRE SOIRÉE',
     'guide.timezone': '{date} · Heures dans le fuseau horaire de votre appareil',
     'guide.window': 'Plage horaire du guide',
-    'guide.previous': 'Trois heures précédentes',
+    'guide.previous': 'Plus tôt',
     'guide.now': 'Maintenant',
-    'guide.next': 'Trois heures suivantes',
+    'guide.next': 'Plus tard',
     'guide.opening': 'Ouverture du guide…',
     'guide.empty': 'Votre guide vous attend.',
     'guide.emptyHint':
       'Ajoutez une playlist et un flux XMLTV dans «\u00a0Sources\u00a0», ou effacez vos filtres de chaînes.',
-    'guide.channel': 'CHAÎNE',
     'guide.loading': 'Chargement du guide…',
     'guide.noData': 'Aucune donnée de guide · Regarder en direct',
     'guide.programme': '{title}, {time}. Regarder {channel} en direct.',
@@ -109,7 +99,6 @@ export const fr: Translation = {
     'guide.help':
       'Haut et bas conservent l’heure choisie. Gauche et droite parcourent les programmes. Entrée ouvre la chaîne en direct.',
 
-    'countries.eyebrow': 'UN MONDE DE CHAÎNES',
     'countries.hint': 'Explorez les pays présents dans vos sources.',
     'countries.search': 'Rechercher des pays',
     'countries.searchPlaceholder': 'Trouvez un pays',
@@ -123,7 +112,6 @@ export const fr: Translation = {
     'countries.emptyHint':
       'Les pays proviennent des balises de pays M3U, des sélections iptv-org ou du pays par défaut d’une source.',
 
-    'sources.eyebrow': 'À VOTRE IMAGE',
     'sources.hint': 'Apportez vos propres playlists. Gardez le contrôle de votre bibliothèque.',
     'sources.empty': 'Un nouveau départ.',
     'sources.emptyHint':
@@ -164,7 +152,6 @@ export const fr: Translation = {
     'phase.activating': 'Enregistrement du catalogue',
     'phase.ready': 'Terminé',
 
-    'form.eyebrow': 'ENRICHISSEZ VOTRE BIBLIOTHÈQUE',
     'form.title': 'Nouvelle source',
     'form.type': 'Type de source',
     'form.typePlaylist': 'Playlist M3U personnelle',
@@ -298,8 +285,6 @@ export const fr: Translation = {
     'player.tryVariant': 'Essayer le flux {number}',
     'player.backToChannels': 'Retour aux chaînes',
     'player.back': 'Retour',
-    'player.liveTv': 'TV EN DIRECT',
-    'player.watching': 'VOUS REGARDEZ',
     'player.live': 'EN DIRECT',
     'player.controls': 'Commandes de lecture',
     'player.position': 'Position',
