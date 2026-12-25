@@ -221,7 +221,8 @@ test('arrow keys follow the reading direction in Arabic', async ({ page }) => {
   await expect(cards.first()).toBeFocused();
 
   await page.goto('/#/guide');
-  const programmes = page.locator('.guide-row').nth(1).locator('.programme');
+  // Until the guide is loaded, each row holds a placeholder instead of its programmes.
+  const programmes = page.locator('.guide-row').nth(1).locator('.programme:not(.empty-programme)');
   await programmes.first().focus();
   await page.keyboard.press('ArrowLeft');
   await expect(programmes.nth(1)).toBeFocused();
