@@ -669,6 +669,10 @@ The interface follows Apple's Human Interface Guidelines: dark system colors, th
 
 Not executed: the application window itself with its new title bar; Windows and Linux; a phone or Fire TV; Chromium 84; a screen reader; playback of real channels. `docs/iptv.png` shows the preview with made-up channels.
 
+## Version 1.0.0 (December 25, 2026)
+
+The owner asked for version `1.0.0`; `make version VERSION=1.0.0` set it everywhere. This is lower than the published 1.1.1. The tag and the release `v1.0.0` of October 13, 2026 exist and stay as they are, so this state cannot be released under that number, and an installed 1.1.1 does not count it as an update. `make verify-source` and `make verify-release` passed; nothing was tagged or released.
+
 ## Defects found by this verification
 
 Running the real toolchain for the first time exposed defects that are now fixed and covered:
