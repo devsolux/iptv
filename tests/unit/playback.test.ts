@@ -13,6 +13,7 @@ import {
   ReconnectBudget,
   relayFailure,
   STOPPED,
+  seekableWindow,
   TOO_LARGE,
 } from '../../src/lib/playback.ts';
 
@@ -66,4 +67,15 @@ test('reconnection is bounded per sliding window', () => {
   assert.ok(!budget.take(1060));
   budget.reset();
   assert.ok(budget.take(1060));
+});
+
+test('a continuous live stream without an end has no window to seek in', () => {
+  const ranges = (...parts: [number, number][]) => ({
+    length: parts.length,
+    start: (index: number) => parts[index]?.[0] ?? 0,
+    end: (index: number) => parts[index]?.[1] ?? 0,
+  });
+  assert.equal(seekableWindow(ranges()), null);
+  assert.equal(seekableWindow(ranges([0, Infinity])), null);
+  assert.deepEqual(seekableWindow(ranges([0, 5], [10, 90])), { start: 10, end: 90 });
 });

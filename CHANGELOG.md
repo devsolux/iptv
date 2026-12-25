@@ -21,6 +21,7 @@ What changes for people who use IPTV, the newest version first. A release takes 
 
 ### Fixed
 
+- The player no longer shows a meaningless delay for live streams that report no end.
 - HLS playlists whose advertising or metadata tags name other hosts play again.
 - Players no longer poll low-latency HLS streams several times per second.
 - DASH streams play when a representation ID contains punctuation or a `BaseURL` follows further down.

@@ -12,6 +12,7 @@ import {
   permanentRelayFailure,
   ReconnectBudget,
   relayFailure,
+  seekableWindow,
 } from '../lib/playback';
 import { languageStore } from '../store/language';
 
@@ -62,12 +63,12 @@ const initial: PlayerState = {
 };
 const RECONNECTING: Text = { key: 'player.reconnecting' };
 function positionOf(element: HTMLVideoElement): Position {
-  const last = element.seekable.length - 1;
+  const seekable = seekableWindow(element.seekable);
   return {
     current: element.currentTime,
     duration: Number.isFinite(element.duration) ? element.duration : 0,
-    seekableStart: last >= 0 ? element.seekable.start(last) : 0,
-    seekableEnd: last >= 0 ? element.seekable.end(last) : 0,
+    seekableStart: seekable?.start ?? 0,
+    seekableEnd: seekable?.end ?? 0,
   };
 }
 
@@ -501,12 +502,9 @@ export function usePlayer(
   const seekTo = useCallback(
     (time: number) => {
       const element = video.current;
-      if (!element?.seekable.length) return;
-      const last = element.seekable.length - 1;
-      element.currentTime = Math.max(
-        element.seekable.start(last),
-        Math.min(element.seekable.end(last) - 0.2, time),
-      );
+      const seekable = element && seekableWindow(element.seekable);
+      if (!seekable) return;
+      element.currentTime = Math.max(seekable.start, Math.min(seekable.end - 0.2, time));
     },
     [video],
   );
@@ -533,8 +531,8 @@ export function usePlayer(
     },
     liveEdge: () => {
       const element = video.current;
-      if (element?.seekable.length)
-        element.currentTime = Math.max(0, element.seekable.end(element.seekable.length - 1) - 1);
+      const seekable = element && seekableWindow(element.seekable);
+      if (seekable) element.currentTime = Math.max(0, seekable.end - 1);
     },
     chooseAudio: (index: number) => {
       trackControls.current?.audio(index);

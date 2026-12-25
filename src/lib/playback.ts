@@ -80,6 +80,19 @@ export function mediaFailure(code: number | undefined): Text {
 }
 
 /**
+ * The last part of a stream the player can jump to. Chromium reports an endless one for a
+ * continuous live stream; that has no live edge to measure from, and seeking to it throws.
+ */
+export function seekableWindow(
+  ranges: Pick<TimeRanges, 'length' | 'start' | 'end'>,
+): { start: number; end: number } | null {
+  if (!ranges.length) return null;
+  const start = ranges.start(ranges.length - 1);
+  const end = ranges.end(ranges.length - 1);
+  return Number.isFinite(start) && Number.isFinite(end) ? { start, end } : null;
+}
+
+/**
  * Bounds automatic reconnection of a stream that was playing: at most `limit` attempts per
  * sliding `windowMs`, so a stream that drops now and then keeps recovering while one that
  * fails repeatedly surfaces its error.
