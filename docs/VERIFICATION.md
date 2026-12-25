@@ -615,6 +615,41 @@ The interface speaks English, German, Turkish, Spanish, French and Arabic, follo
 
 Not executed: a check of the translations by native speakers; the window on Windows and Linux; a phone or Fire TV, and with it the texts of the Android player; a screen reader; a change of the system language while the application runs (tested with a simulated event). The Windows installer is not translated.
 
+## Dependency upgrade (December 25, 2026)
+
+`make bootstrap` resolved every pin from the live registries and regenerated `package-lock.json` and `src-tauri/Cargo.lock` (464 crates). `uv lock --upgrade` changed nothing. AndroidX Activity, Node LTS, the Python tools, Cosign and the actions were compared with their registries: all are current. The version stays `1.1.1`.
+
+| Area | Moved |
+| --- | --- |
+| npm | `@ionic/react` 9.1.1 → 9.1.2, `vite` 8.4.5 → 8.4.6 (with Rolldown 1.5.1 → 1.6.0) |
+| Crates | `uuid` 1.29.3 → 1.30.0, `thiserror` 2.0.21 → 2.0.24, and 10 further lockfile entries |
+| Toolchain | Rust 1.100.1 → 1.101.0 in `rust-toolchain.toml`. The floor (`rust-version`) stays 1.100.1: the code needs nothing newer, and Homebrew still delivers 1.100.1 |
+
+Release notes, none of which needed a change in the code:
+
+- uuid 1.30 changes which source of random numbers wins when several features are on. The project enables none of them, so `getrandom` stays.
+- Rust 1.101 rejects some `#[cfg]` attributes on expressions and some assignments in match guards. Clippy and the builds find neither here.
+- Rolldown 1.6 changes `export *` of external modules in CJS, IIFE and UMD output; this project builds ES modules. Ionic 9.1.2, Vite 8.4.6 and thiserror 2.0.24 are fixes.
+- The override of `html-react-parser` 6.1.13 stays: without it `npm audit` still reports the `domutils` advisory.
+
+Environment: macOS on Apple silicon, Rust 1.101.0 through rustup for every Rust and Android row unless the row names another version.
+
+| Check | Result |
+| --- | --- |
+| `npm run typecheck`, `npm run lint`, `npm test`, `npm run build:web` | Passed; 33 unit tests. Biome reports the 8 warnings and 1 info that existed before |
+| Playwright against the `dev:web` preview | Passed after the test fix below; 26 specifications, run twice |
+| rustfmt, Clippy `-D warnings`, `cargo test --workspace --locked` | Passed; 44 Rust tests, 4 live checks ignored |
+| `make build-native` | Passed: macOS arm64 release binary |
+| `make android-init build-android-debug`, `compileReleaseKotlin` of the plugin | Passed: debug aarch64 APK |
+| `cargo check --workspace --locked` with Rust 1.100.1 | Passed: the floor still compiles |
+| `make test-sql`, `make test-tools`, `make lint-python`, `make lint-workflows` | Passed; 12 SQLite and 59 tool tests |
+| `make verify-source`, `make verify-release` | Passed |
+| `npm audit`, `uv audit --frozen`, `cargo audit` | No known vulnerabilities; 464 crates scanned |
+
+The first run of the browser suite failed in `arrow keys follow the reading direction in Arabic`. The upgrade was not the cause: the test sometimes pressed the key while the guide still showed its placeholder. It now waits for the programmes and passed 25 times in a row.
+
+Not executed: the Linux and Windows builds, a run of `release.yml`, installing the APK on a device, any playback.
+
 ## Defects found by this verification
 
 Running the real toolchain for the first time exposed defects that are now fixed and covered:

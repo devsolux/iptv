@@ -47,7 +47,7 @@ Versions up to 1.1.1 have other files and another workflow name, `releases.yml`.
 
 ## First build
 
-Install the native prerequisites for your operating system, Node 24 or newer, Rust 1.100.1 or newer (`rust-toolchain.toml` pins it) and Python 3.12 or newer, then:
+Install the native prerequisites for your operating system, Node 24 or newer, Rust 1.100.1 or newer (`rust-toolchain.toml` pins 1.101.0) and Python 3.12 or newer, then:
 
 ```sh
 make doctor
