@@ -1,6 +1,12 @@
 import type { KeyboardEvent } from 'react';
-import { isDirection } from '../lib/focus';
+import { isDirection, readingArrow } from '../lib/focus';
 
+/** The pressed key in reading direction, which can differ between parts of a page. */
+export function readingKey(event: KeyboardEvent<HTMLElement>): string {
+  const target = event.target instanceof Element ? event.target : event.currentTarget;
+  const row = target.parentElement ?? target;
+  return readingArrow(event.key, getComputedStyle(row).direction === 'rtl');
+}
 /** Linear navigation for bounded toolbars/forms. Grid/guide handlers own their own arrows. */
 export function dpadScope(event: KeyboardEvent<HTMLElement>): void {
   if (
@@ -35,11 +41,15 @@ export function dpadScope(event: KeyboardEvent<HTMLElement>): void {
       element.getClientRects().length > 0,
   );
   const index = controls.findIndex((element) => element === target || element.contains(target));
-  const increment = event.key === 'ArrowUp' || event.key === 'ArrowLeft' ? -1 : 1;
+  const key = readingKey(event);
+  const increment = key === 'ArrowUp' || key === 'ArrowLeft' ? -1 : 1;
   const next = controls[index + increment];
   if (next) {
     event.preventDefault();
     event.stopPropagation();
     next.focus();
+  } else if (target instanceof HTMLInputElement && target.type === 'radio') {
+    // Arrows only move the focus: the browser would wrap around and select the first option.
+    event.preventDefault();
   }
 }

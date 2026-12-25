@@ -1,4 +1,4 @@
-import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { type FormEvent, type SyntheticEvent, useEffect, useRef, useState } from 'react';
 import { ErrorNotice } from '../components/Feedback';
 import { Icon } from '../components/Icon';
 import { IptvOrgFields } from '../components/IptvOrgFields';
@@ -6,7 +6,9 @@ import { Modal } from '../components/Modal';
 import { dpadScope } from '../hooks/useDpadScope';
 import { api, BridgeError, errorMessage, isPreview } from '../lib/bridge';
 import type { IptvOrgCatalog, Job, Source, SourceInput } from '../lib/contracts';
+import type { MessageKey, Text } from '../lib/i18n/catalog';
 import { buildIptvOrgConfig, defaultIptvOrgValues, type IptvOrgFormValues } from '../lib/iptv-org';
+import { useI18n } from '../store/language';
 import { useUiStore } from '../store/ui';
 
 // URLs may legitimately contain commas (query strings, tokens): split them on lines only.
@@ -15,13 +17,29 @@ const lines = (value: string, separator: RegExp = /\r?\n/) =>
     .split(separator)
     .map((line) => line.trim())
     .filter(Boolean);
+const PHASES: Readonly<Record<string, MessageKey>> = {
+  waiting: 'phase.waiting',
+  playlist: 'phase.playlist',
+  metadata: 'phase.metadata',
+  selection: 'phase.selection',
+  epg: 'phase.epg',
+  activating: 'phase.activating',
+  ready: 'phase.ready',
+};
+type Field = HTMLInputElement | HTMLTextAreaElement;
+function invalidField({ validity }: Field): MessageKey {
+  if (validity.valueMissing) return 'validation.required';
+  if (validity.typeMismatch) return 'validation.url';
+  return validity.patternMismatch ? 'validation.country' : 'validation.hours';
+}
 export default function SourcesPage() {
+  const { t, text, date } = useI18n();
   const [sources, setSources] = useState<Source[]>([]);
   const [jobs, setJobs] = useState<Job[]>([]);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<Text | null>(null);
   const [saving, setSaving] = useState(false);
   const [remove, setRemove] = useState<Source | null>(null);
-  const [removeError, setRemoveError] = useState('');
+  const [removeError, setRemoveError] = useState<Text | null>(null);
   const [refresh, setRefresh] = useState(0);
   const form = useRef<HTMLFormElement>(null);
   const [kind, setKind] = useState<'m3u' | 'iptv-org'>('m3u');
@@ -105,7 +123,7 @@ export default function SourcesPage() {
       };
     }
     setSaving(true);
-    setError('');
+    setError(null);
     try {
       const id = await api.addSource(input);
       form.current?.reset(); // Do not leave provider credentials in form fields after saving.
@@ -123,7 +141,7 @@ export default function SourcesPage() {
     }
   }
   async function run(source: Source) {
-    setError('');
+    setError(null);
     try {
       await api.refreshSource(source.id);
       setRefresh((n) => n + 1);
@@ -142,7 +160,7 @@ export default function SourcesPage() {
   async function deleteSource() {
     if (!remove) return;
     setSaving(true);
-    setRemoveError('');
+    setRemoveError(null);
     try {
       await api.removeSource(remove.id);
       setRemove(null);
@@ -157,6 +175,12 @@ export default function SourcesPage() {
       setSaving(false);
     }
   }
+  // The WebView would explain a refused field in its own language.
+  function explain(event: SyntheticEvent<HTMLFormElement>) {
+    const field = event.target as Field;
+    field.setCustomValidity('');
+    field.setCustomValidity(t(invalidField(field)));
+  }
   return (
     <section
       className="page sources-page scroll-page"
@@ -165,16 +189,16 @@ export default function SourcesPage() {
     >
       <header className="page-heading">
         <div>
-          <span className="eyebrow">MAKE IT YOURS</span>
-          <h1 id="sources-title">Sources</h1>
-          <p className="muted">Bring your own playlists. Keep control of your library.</p>
+          <span className="eyebrow">{t('sources.eyebrow')}</span>
+          <h1 id="sources-title">{t('nav.sources')}</h1>
+          <p className="muted">{t('sources.hint')}</p>
         </div>
       </header>
       {error && (
         <ErrorNotice
           message={error}
           onRetry={() => {
-            setError('');
+            setError(null);
             setRefresh((n) => n + 1);
           }}
         />
@@ -183,11 +207,8 @@ export default function SourcesPage() {
         <div className="source-list">
           {sources.length === 0 && (
             <div className="info-card">
-              <h2>A fresh start.</h2>
-              <p>
-                Add a provider’s M3U URL or an iptv-org selection and, optionally, an XMLTV guide.
-                No channels or accounts are bundled with IPTV.
-              </p>
+              <h2>{t('sources.empty')}</h2>
+              <p>{t('sources.emptyHint')}</p>
             </div>
           )}
           {sources.map((source) => {
@@ -200,35 +221,42 @@ export default function SourcesPage() {
                     <Icon name="sources" size={26} />
                   </span>
                   <div>
-                    <h2>{source.name}</h2>
+                    <h2>
+                      <bdi>{source.name}</bdi>
+                    </h2>
                     <p>
-                      {source.kind === 'iptv-org' ? 'iptv-org' : 'M3U playlist'} ·{' '}
-                      {source.channels.toLocaleString()} channels ·{' '}
-                      {source.hasEpg ? 'Guide configured' : 'No guide configured'}
+                      <bdi>
+                        {source.kind === 'iptv-org' ? 'iptv-org' : t('sources.kindPlaylist')}
+                      </bdi>{' '}
+                      · {t('countries.count', { count: source.channels })} ·{' '}
+                      {t(source.hasEpg ? 'sources.withGuide' : 'sources.withoutGuide')}
                     </p>
                   </div>
                 </div>
                 <p className="source-updated">
                   {source.updatedAt
-                    ? `Updated ${new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(source.updatedAt * 1000)}`
-                    : 'No successful import yet'}
+                    ? t('sources.updated', {
+                        date: date(source.updatedAt, { dateStyle: 'medium', timeStyle: 'short' }),
+                      })
+                    : t('sources.neverUpdated')}
                 </p>
                 {busy && (
                   <div className="job-progress" role="status">
-                    <progress aria-label="Import in progress" />
+                    <progress aria-label={t('sources.importing')} />
                     <span>
-                      {job.phase} · {job.processed.toLocaleString()} records
+                      {t('sources.progress', {
+                        phase: t(PHASES[job.phase] ?? 'sources.importing'),
+                        count: job.processed,
+                      })}
                     </span>
                   </div>
                 )}
                 {job?.state === 'failed' && (
                   <p className="inline-error" role="alert">
-                    {job.error} The previous catalogue is unchanged.
+                    {job.error && text({ native: job.error })} {t('sources.unchanged')}
                   </p>
                 )}
-                {job?.state === 'cancelled' && (
-                  <p className="muted">Import cancelled. The previous catalogue is unchanged.</p>
-                )}
+                {job?.state === 'cancelled' && <p className="muted">{t('sources.cancelled')}</p>}
                 <div className="source-actions">
                   {busy ? (
                     <button
@@ -237,7 +265,7 @@ export default function SourcesPage() {
                       className="button secondary"
                       onClick={() => void cancel(job)}
                     >
-                      Cancel import
+                      {t('sources.cancel')}
                     </button>
                   ) : (
                     <button
@@ -248,7 +276,7 @@ export default function SourcesPage() {
                       onClick={() => void run(source)}
                     >
                       <Icon name="refresh" size={16} />
-                      Refresh
+                      {t('sources.refresh')}
                     </button>
                   )}
                   <button
@@ -257,44 +285,35 @@ export default function SourcesPage() {
                     className="button quiet"
                     disabled={Boolean(busy) || isPreview}
                     onClick={() => {
-                      setRemoveError('');
+                      setRemoveError(null);
                       setRemove(source);
                     }}
                   >
-                    Remove
+                    {t('sources.remove')}
                   </button>
                 </div>
               </article>
             );
           })}
           <div className="source-notes">
-            <h3>Built for a reliable library</h3>
-            <p>
-              Imports run outside the interface. Playlist and guide changes become visible together
-              only after a successful import. Sources refresh approximately every six hours while
-              IPTV is running.
-            </p>
-            <p>
-              Guide feeds are processed in the order entered. Exact TVG IDs take priority; ambiguous
-              name matches remain unassigned.
-            </p>
-            <p>
-              iptv-org sources import either the official prebuilt playlists or a local selection
-              from the public JSON datasets. Their channel IDs follow the ChannelId@FeedId
-              convention, so a matching XMLTV guide can be attached like any other.
-            </p>
+            <h3>{t('sources.notesTitle')}</h3>
+            <p>{t('sources.notesImports')}</p>
+            <p>{t('sources.notesGuide')}</p>
+            <p>{t('sources.notesOrg')}</p>
           </div>
         </div>
         <form
           ref={form}
           className="source-form panel"
           onSubmit={(event) => void add(event)}
+          onInvalidCapture={explain}
+          onInput={(event) => (event.target as Field).setCustomValidity?.('')}
           autoComplete="off"
         >
-          <span className="eyebrow">ADD TO YOUR LIBRARY</span>
-          <h2>New source</h2>
+          <span className="eyebrow">{t('form.eyebrow')}</span>
+          <h2>{t('form.title')}</h2>
           <fieldset className="source-type" disabled={saving}>
-            <legend className="sr-only">Source type</legend>
+            <legend className="sr-only">{t('form.type')}</legend>
             <label className={kind === 'm3u' ? 'is-selected' : undefined}>
               <input
                 data-focus
@@ -304,7 +323,7 @@ export default function SourcesPage() {
                 checked={kind === 'm3u'}
                 onChange={() => setKind('m3u')}
               />
-              <span>Own M3U playlist</span>
+              <span>{t('form.typePlaylist')}</span>
             </label>
             <label className={kind === 'iptv-org' ? 'is-selected' : undefined}>
               <input
@@ -315,25 +334,28 @@ export default function SourcesPage() {
                 checked={kind === 'iptv-org'}
                 onChange={() => setKind('iptv-org')}
               />
-              <span>iptv-org public catalogue</span>
+              <span>{t('form.typeOrg')}</span>
             </label>
           </fieldset>
           <label>
-            Source name
+            {t('form.name')}
             <input
               id="page-focus-start"
               data-focus
               name="name"
               required
               maxLength={128}
-              placeholder={kind === 'iptv-org' ? 'iptv-org · Germany' : 'My living room playlist'}
+              placeholder={t(
+                kind === 'iptv-org' ? 'form.namePlaceholderOrg' : 'form.namePlaceholder',
+              )}
               disabled={saving || isPreview}
             />
           </label>
           {kind === 'm3u' ? (
             <label>
-              M3U playlist URL
+              {t('form.playlist')}
               <input
+                dir="ltr"
                 data-focus
                 name="playlist"
                 type="url"
@@ -355,8 +377,9 @@ export default function SourcesPage() {
             />
           )}
           <label>
-            XMLTV guide URLs <span className="optional">Optional · one per line, up to four</span>
+            {t('form.guides')} <span className="optional">{t('form.guidesHint')}</span>
             <textarea
+              dir="ltr"
               data-focus
               name="epg"
               rows={3}
@@ -370,9 +393,9 @@ export default function SourcesPage() {
           {kind === 'm3u' && (
             <>
               <label>
-                Default country{' '}
-                <span className="optional">Optional · two letters, such as DE or TR</span>
+                {t('form.country')} <span className="optional">{t('form.countryHint')}</span>
                 <input
+                  dir="ltr"
                   data-focus
                   name="country"
                   maxLength={2}
@@ -383,9 +406,9 @@ export default function SourcesPage() {
                 />
               </label>
               <label>
-                Approved CDN hosts{' '}
-                <span className="optional">Optional · exact hostnames, one per line</span>
+                {t('form.hosts')} <span className="optional">{t('form.hostsHint')}</span>
                 <textarea
+                  dir="ltr"
                   data-focus
                   name="cdn"
                   rows={2}
@@ -406,47 +429,36 @@ export default function SourcesPage() {
               defaultChecked={kind === 'iptv-org'}
               disabled={saving || isPreview}
             />
-            <span>
-              {kind === 'iptv-org'
-                ? 'Include unencrypted HTTP streams (a large share of iptv-org streams use plain HTTP)'
-                : 'Allow unencrypted HTTP for this source'}
-            </span>
+            <span>{t(kind === 'iptv-org' ? 'form.httpOrg' : 'form.http')}</span>
           </label>
           {kind === 'm3u' && (
             <label className="checkbox-label">
               <input data-focus name="lan" type="checkbox" disabled={saving || isPreview} />
-              <span>Allow private LAN addresses for this source</span>
+              <span>{t('form.lan')}</span>
             </label>
           )}
           <label className="checkbox-label">
             <input data-focus name="tls" type="checkbox" disabled={saving || isPreview} />
-            <span>Accept unverified TLS certificates for this source’s streams</span>
+            <span>{t('form.certificates')}</span>
           </label>
-          <p className="field-help">
-            {kind === 'iptv-org'
-              ? 'iptv-org streams live on many public hosts, so this source may reach any public address over HTTPS, and over HTTP only if enabled. Public streams often use expired or self-signed certificates; accept them only if an altered stream would not matter to you. Loopback, private, link-local and metadata addresses stay blocked.'
-              : 'Enable these only for providers and home-network devices you trust. Unverified certificates are no safer than plain HTTP. Loopback, link-local and metadata addresses are always blocked.'}
-          </p>
+          <p className="field-help">{t(kind === 'iptv-org' ? 'form.trustOrg' : 'form.trust')}</p>
           <button
             type="submit"
             data-focus
             className="button primary full-width"
             disabled={saving || isPreview}
           >
-            {saving ? 'Saving source…' : 'Add source and import'}
+            {t(saving ? 'form.saving' : 'form.submit')}
           </button>
-          <p className="field-help">
-            Provider URLs and headers are encrypted locally. Only add sources you are authorized to
-            access.
-          </p>
+          <p className="field-help">{t('form.privacy')}</p>
         </form>
       </div>
       {remove && (
-        <Modal title={`Remove ${remove.name}?`} onClose={() => setRemove(null)}>
-          <p>
-            This removes its local channels, guide and associated favorites. It does not change the
-            provider’s playlist.
-          </p>
+        <Modal
+          title={t('sources.removeTitle', { name: remove.name })}
+          onClose={() => setRemove(null)}
+        >
+          <p>{t('sources.removeMessage')}</p>
           {removeError && <ErrorNotice message={removeError} />}
           <div className="modal-actions">
             <button
@@ -456,7 +468,7 @@ export default function SourcesPage() {
               disabled={saving}
               onClick={() => setRemove(null)}
             >
-              Keep source
+              {t('sources.keep')}
             </button>
             <button
               type="button"
@@ -465,7 +477,7 @@ export default function SourcesPage() {
               disabled={saving}
               onClick={() => void deleteSource()}
             >
-              Remove source
+              {t('sources.removeConfirm')}
             </button>
           </div>
         </Modal>

@@ -7,6 +7,9 @@ export const statusSchema = z.object({
   identifier: z.literal('com.devsolux.iptv'),
   nativePlayer: z.boolean(),
 });
+export const systemLanguagesSchema = z.array(z.string().max(255)).max(16);
+/** Any text is accepted: a value that is no language of the interface counts as Automatic. */
+export const languageSchema = z.string().nullable();
 export const sourceSchema = z.object({
   id,
   name: z.string().max(128),

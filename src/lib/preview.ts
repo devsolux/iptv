@@ -4,6 +4,8 @@ const sourceId = '00000000-0000-4000-8000-000000000001';
 const regions = ['DE', 'TR', 'US', 'GB', 'FR', 'JP', 'BR'];
 const groups = ['News', 'Documentary', 'Entertainment', 'Sports', 'Music'];
 const count = 50_000;
+/** Kept until the page is reloaded; the preview stores nothing. */
+let language: string | null = null;
 function channel(index: number): Channel {
   return {
     id: `10000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
@@ -67,6 +69,15 @@ export async function previewCommand(
         identifier: 'com.devsolux.iptv',
         nativePlayer: false,
       };
+    case 'system_languages':
+      return []; // The browser's own list applies.
+    case 'get_language':
+      return language;
+    case 'set_menu_labels':
+      return null;
+    case 'set_language':
+      language = args.language as string | null;
+      return null;
     case 'list_sources':
       return [
         {

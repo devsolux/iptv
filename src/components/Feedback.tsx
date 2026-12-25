@@ -1,10 +1,13 @@
 import { IonSpinner } from '@ionic/react';
 import type { ReactNode } from 'react';
-export function Loading({ label = 'Loading your library…' }: { label?: string }) {
+import type { Text } from '../lib/i18n/catalog';
+import { useI18n } from '../store/language';
+export function Loading({ label }: { label?: string }) {
+  const { t } = useI18n();
   return (
     <div className="feedback" role="status">
       <IonSpinner name="crescent" />
-      <p>{label}</p>
+      <p>{label ?? t('common.loading')}</p>
     </div>
   );
 }
@@ -19,13 +22,14 @@ export function Empty({ title, children }: { title: string; children: ReactNode 
     </div>
   );
 }
-export function ErrorNotice({ message, onRetry }: { message: string; onRetry?: () => void }) {
+export function ErrorNotice({ message, onRetry }: { message: Text; onRetry?: () => void }) {
+  const { t, text } = useI18n();
   return (
     <div className="error-notice" role="alert">
-      <p>{message}</p>
+      <p>{text(message)}</p>
       {onRetry && (
         <button type="button" data-focus className="button secondary" onClick={onRetry}>
-          Try again
+          {t('common.retry')}
         </button>
       )}
     </div>

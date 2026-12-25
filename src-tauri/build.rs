@@ -3,6 +3,10 @@ fn main() {
         tauri_build::AppManifest::new().commands(&[
             "app_status",
             "exit_app",
+            "system_languages",
+            "get_language",
+            "set_language",
+            "set_menu_labels",
             "query_countries",
             "iptv_org_catalog",
             "locate_channel",

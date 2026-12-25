@@ -3,6 +3,7 @@ package com.devsolux.iptv.player
 import android.app.Activity
 import android.app.Application
 import android.app.Dialog
+import android.content.res.Configuration
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
@@ -10,6 +11,7 @@ import android.os.SystemClock
 import android.webkit.WebView
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
+import android.view.ContextThemeWrapper
 import android.view.KeyEvent
 import android.view.ViewGroup
 import android.view.Window
@@ -39,6 +41,7 @@ import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
 import java.io.IOException
+import java.util.Locale
 
 @InvokeArg
 class PlaybackArgs {
@@ -46,6 +49,21 @@ class PlaybackArgs {
     lateinit var url: String
     lateinit var title: String
     lateinit var kind: String
+    lateinit var language: String
+    lateinit var texts: PlayerTexts
+}
+/** Translated by the interface, whose catalog is the only one. */
+@InvokeArg
+class PlayerTexts {
+    lateinit var retry: String
+    lateinit var close: String
+    lateinit var ended: String
+    lateinit var lost: String
+    lateinit var format: String
+    lateinit var codec: String
+    lateinit var audio: String
+    lateinit var drm: String
+    lateinit var stopped: String
 }
 @InvokeArg
 class StopArgs { lateinit var sessionId: String }
@@ -128,7 +146,13 @@ class PlayerPlugin(private val activity: Activity) : Plugin(activity) {
             exo.setAudioAttributes(AudioAttributes.Builder()
                 .setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
             exo.setHandleAudioBecomingNoisy(true)
-            val view = PlayerView(activity).apply {
+            // Media3 translates its own controls for the language of the context.
+            val context = ContextThemeWrapper(activity, android.R.style.Theme_Material_NoActionBar_Fullscreen)
+            context.applyOverrideConfiguration(Configuration().apply {
+                fontScale = 0f // Keeps the size that the user has set.
+                setLocale(Locale.forLanguageTag(args.language))
+            })
+            val view = PlayerView(context).apply {
                 player = exo
                 useController = true
                 controllerShowTimeoutMs = 5000
@@ -159,18 +183,18 @@ class PlayerPlugin(private val activity: Activity) : Plugin(activity) {
             }
             fun showProblem(message: String) {
                 // Never render provider URLs or native exception messages.
-                val panel = LinearLayout(activity).apply {
+                val panel = LinearLayout(context).apply {
                     orientation = LinearLayout.VERTICAL
                     setPadding(48, 48, 48, 48)
                     setBackgroundColor(Color.BLACK)
                 }
-                panel.addView(TextView(activity).apply {
+                panel.addView(TextView(context).apply {
                     text = message
                     setTextColor(Color.WHITE)
                     textSize = 20f
                 })
-                val retry = Button(activity).apply {
-                    text = if (retries < 2) "Retry" else "Close player"
+                val retry = Button(context).apply {
+                    text = if (retries < 2) args.texts.retry else args.texts.close
                     setOnClickListener {
                         if (retries >= 2) finishPlayback()
                         else {
@@ -193,7 +217,7 @@ class PlayerPlugin(private val activity: Activity) : Plugin(activity) {
                 }
                 override fun onPlaybackStateChanged(state: Int) {
                     if (state == Player.STATE_ENDED && live() && !reconnect()) {
-                        showProblem("The live stream ended.")
+                        showProblem(args.texts.ended)
                     }
                 }
                 override fun onPlayerError(error: PlaybackException) {
@@ -204,7 +228,7 @@ class PlayerPlugin(private val activity: Activity) : Plugin(activity) {
                         return
                     }
                     if (error.errorCode / 1000 == 2 && reconnect()) return
-                    showProblem("${describe(error)}\n(${error.errorCodeName})")
+                    showProblem("${describe(error, args.texts)}\n(${error.errorCodeName})")
                 }
             })
             val window = Dialog(activity, android.R.style.Theme_Material_NoActionBar_Fullscreen).apply {
@@ -248,13 +272,13 @@ class PlayerPlugin(private val activity: Activity) : Plugin(activity) {
     }
 
     /** Media3 groups error codes by thousands: IO, parsing, decoding, audio track, DRM. */
-    private fun describe(error: PlaybackException): String = when (error.errorCode / 1000) {
-        2 -> "The stream connection was lost or refused."
-        3 -> "This stream format is not supported by this device."
-        4 -> "This device cannot decode this stream."
-        5 -> "This device cannot play this stream's audio."
-        6 -> "This stream is protected (DRM) and cannot be played here."
-        else -> "Playback stopped unexpectedly."
+    private fun describe(error: PlaybackException, texts: PlayerTexts): String = when (error.errorCode / 1000) {
+        2 -> texts.lost
+        3 -> texts.format
+        4 -> texts.codec
+        5 -> texts.audio
+        6 -> texts.drm
+        else -> texts.stopped
     }
 
     @Command

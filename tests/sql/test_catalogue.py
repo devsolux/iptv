@@ -25,8 +25,8 @@ class CatalogueTests(unittest.TestCase):
     def setUp(self):
         self.db = sqlite3.connect(":memory:")
         self.db.execute("PRAGMA foreign_keys=ON")
-        for name in ["001_initial.sql", "002_source_kind.sql", "003_channel_logo.sql"]:
-            self.db.executescript((CORE / "migrations" / name).read_text())
+        for migration in sorted((CORE / "migrations").glob("*.sql")):
+            self.db.executescript(migration.read_text())
         self.db.execute(
             "INSERT INTO sources(id,name,config,active_generation,updated_at,has_epg) VALUES('source','My source',X'0102',NULL,NULL,1)"
         )
@@ -159,7 +159,7 @@ class CatalogueTests(unittest.TestCase):
         )
 
     def test_sqlite_schema_is_strict_and_valid(self):
-        self.assertEqual(self.db.execute("PRAGMA user_version").fetchone()[0], 3)
+        self.assertEqual(self.db.execute("PRAGMA user_version").fetchone()[0], 4)
         self.assertEqual(self.db.execute("PRAGMA integrity_check").fetchone()[0], "ok")
         self.assertEqual(self.db.execute("SELECT has_logo FROM channel_entries").fetchone()[0], 0)
         with self.assertRaises(sqlite3.IntegrityError):

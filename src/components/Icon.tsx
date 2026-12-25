@@ -19,10 +19,14 @@ const paths = {
   volumeOff: 'M4 9v6h4l5 4V5L8 9H4ZM17 9l4 6M21 9l-4 6',
   fullscreen: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5',
   fullscreenExit: 'M9 4v5H4M15 4v5h5M20 15h-5v5M4 15h5v5',
+  settings:
+    'M4 7h9M17 7h3M4 17h3M11 17h9M17 7a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM11 17a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z',
 } as const;
 export function Icon({ name, size = 22 }: { name: keyof typeof paths; size?: number }) {
   return (
     <svg
+      // Back points to where reading starts.
+      className={name === 'back' ? 'directional' : undefined}
       width={size}
       height={size}
       viewBox="0 0 24 24"

@@ -14,6 +14,7 @@ Amazon publishes no Chromium version per Fire OS release, and the Silk browser b
 
 - The frontend build lowers syntax to Chromium 84 / Safari 14 (`vite.config.ts`). No polyfills are added, so the runtime must still provide ES2020 built-ins, `ResizeObserver` and `matchMedia`.
 - Own styles avoid `:has()`, the `inset` shorthand, `backdrop-filter` and `Array.prototype.at`; flex `gap` (Chromium 84) remains the practical CSS floor. Tailwind 4 is imported only as a layered theme and no utility class is used in markup, so its Chromium 111 floor applies to nothing that is rendered.
+- Right-to-left layout uses the logical longhands (`margin-inline-start`, `border-inline-end`), which Chromium 69 introduced. The shorthands (`margin-inline`, `inset-inline`) and logical corner radii came later, so own styles use a rule below `html[dir='rtl']` for them. `Intl.DisplayNames`, which names countries and languages, needs Chromium 81.
 - Remote behaviour: entering a page on a screen without hover focuses the first control instead of the search field, so the on-screen keyboard does not open by itself; Back first leaves a text field; the Menu key opens channel actions; the desktop player maps the rewind, fast-forward and stop media keys; the native Media3 dialog handles rewind, fast-forward and stop as well.
 - Focus is drawn with the app's own rings (a strong ring on buttons and cards, an accent border on text fields and selects) rather than the WebView default.
 - On screens without hover wider than 1100 px, pages and the player chrome keep a 3–4% margin for TV overscan.

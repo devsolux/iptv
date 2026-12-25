@@ -1134,7 +1134,7 @@ fn version_one_profiles_migrate_and_record_the_source_kind() {
         .unwrap()
         .pragma_query_value(None, "user_version", |r| r.get(0))
         .unwrap();
-    assert_eq!(version, 3);
+    assert_eq!(version, 4);
     let vault = Vault::new(profile.0.join("vault"));
     vault.initialize().unwrap();
     db.save_source(&source(), &vault).unwrap();
@@ -1704,6 +1704,24 @@ fn catalogue_writes_wait_for_an_import_batch_instead_of_failing() {
     during_batch(&|| db.favorite(&id, true)).unwrap();
     during_batch(&|| db.mapping(&id, None, None)).unwrap();
     assert!(db.channels(&query()).unwrap().items[0].favorite);
+}
+#[test]
+fn the_chosen_language_survives_a_restart_until_it_is_cleared() {
+    let profile = Profile::new();
+    let path = profile.0.join("catalogue.db");
+    let open = || Database::open(path.clone()).unwrap();
+    assert_eq!(open().language().unwrap(), None);
+    open().set_language(Some("en")).unwrap();
+    assert_eq!(open().language().unwrap().as_deref(), Some("en"));
+    open().set_language(Some("fr")).unwrap();
+    open().reset_sources().unwrap();
+    assert_eq!(open().language().unwrap().as_deref(), Some("fr"));
+    for invalid in ["", "FR", "fr-FR", "fra", "f\n"] {
+        assert!(open().set_language(Some(invalid)).is_err());
+    }
+    assert_eq!(open().language().unwrap().as_deref(), Some("fr"));
+    open().set_language(None).unwrap();
+    assert_eq!(open().language().unwrap(), None);
 }
 #[test]
 fn search_ignores_case_beyond_ascii() {

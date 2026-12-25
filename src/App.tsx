@@ -14,7 +14,9 @@ import { ErrorNotice, Loading } from './components/Feedback';
 import { Modal } from './components/Modal';
 import { Shell } from './components/Shell';
 import { api, errorMessage, isPreview } from './lib/bridge';
+import type { Text } from './lib/i18n/catalog';
 import ChannelsPage from './pages/ChannelsPage';
+import { useI18n } from './store/language';
 import { useUiStore } from './store/ui';
 
 const GuidePage = lazy(() => import('./pages/GuidePage'));
@@ -34,20 +36,18 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean
     if (this.state.failed)
       return (
         <div className="startup-feedback">
-          <ErrorNotice
-            message="The interface encountered an unexpected error. Your stored catalogue has not been reset."
-            onRetry={() => window.location.reload()}
-          />
+          <ErrorNotice message={{ key: 'app.crashed' }} onRetry={() => window.location.reload()} />
         </div>
       );
     return this.props.children;
   }
 }
 function NavigationLifecycle() {
+  const { t } = useI18n();
   const navigate = useNavigate();
   const location = useLocation();
   const [exit, setExit] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<Text | null>(null);
   useEffect(() => {
     function back() {
       const dialog = document.querySelector<HTMLDialogElement>('dialog[open]');
@@ -124,12 +124,8 @@ function NavigationLifecycle() {
     }
   }
   return exit ? (
-    <Modal title="Close IPTV?" onClose={() => setExit(false)}>
-      <p>
-        {isPreview
-          ? 'Close this browser tab to leave the development preview.'
-          : 'Your catalogue is saved locally. Active imports will stop and can be restarted next time.'}
-      </p>
+    <Modal title={t('exit.title')} onClose={() => setExit(false)}>
+      <p>{t(isPreview ? 'exit.preview' : 'exit.message')}</p>
       {error && <ErrorNotice message={error} />}
       <div className="modal-actions">
         <button
@@ -138,7 +134,7 @@ function NavigationLifecycle() {
           className="button secondary"
           onClick={() => setExit(false)}
         >
-          Keep watching
+          {t('exit.stay')}
         </button>
         <button
           type="button"
@@ -147,7 +143,7 @@ function NavigationLifecycle() {
           disabled={isPreview}
           onClick={() => void close()}
         >
-          Close IPTV
+          {t('exit.close')}
         </button>
       </div>
     </Modal>
@@ -174,8 +170,9 @@ function ApplicationRoutes() {
   );
 }
 export default function App() {
+  const { t } = useI18n();
   const status = useUiStore((s) => s.status);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<Text | null>(null);
   const [attempt, setAttempt] = useState(0);
   // biome-ignore lint/correctness/useExhaustiveDependencies: attempt is the retry trigger, not a value the effect reads.
   useEffect(() => {
@@ -185,7 +182,7 @@ export default function App() {
       .then((status) => {
         if (active) {
           useUiStore.getState().setStatus(status);
-          setError('');
+          setError(null);
         }
       })
       .catch((error: unknown) => {
@@ -203,7 +200,7 @@ export default function App() {
             {error ? (
               <ErrorNotice message={error} onRetry={() => setAttempt((attempt) => attempt + 1)} />
             ) : (
-              <Loading label="Opening IPTV…" />
+              <Loading label={t('app.opening')} />
             )}
           </div>
         ) : (

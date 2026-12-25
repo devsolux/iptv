@@ -12,6 +12,22 @@ pub struct PlaybackArgs {
     pub url: String,
     pub title: String,
     pub kind: String,
+    pub language: String,
+    pub texts: PlayerTexts,
+}
+/// What the native player shows itself, in the language of the interface.
+#[derive(Clone, serde::Deserialize, serde::Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PlayerTexts {
+    pub retry: String,
+    pub close: String,
+    pub ended: String,
+    pub lost: String,
+    pub format: String,
+    pub codec: String,
+    pub audio: String,
+    pub drm: String,
+    pub stopped: String,
 }
 #[cfg(target_os = "android")]
 struct Player<R: Runtime>(PluginHandle<R>);

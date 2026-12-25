@@ -12,6 +12,7 @@ A unified Ionic React / Tauri 2 application for live TV: bring your own M3U play
 - **Local library.** Imports stream through bounded parsers into staged SQLite generations that activate atomically; a failed refresh keeps the last good catalogue. Channel artwork is fetched through a bounded image policy, cached privately and served to the UI over the loopback relay, so no remote image URL reaches the WebView.
 - **Playback.** Rust authorizes one session at a time and relays HLS, DASH, MPEG-TS, FLV and progressive streams over loopback with rewritten manifests; media bytes and provider headers never cross the WebView. Desktop plays through native HLS, hls.js, dash.js or mpegts.js; Android uses a native Media3 player. A stream that fails before its first frame falls back to the next variant automatically, and failures are reported as codec, format or connection problems rather than one generic message.
 - **Built for the remote.** D-pad navigation with logical focus, an icon toolbar over the video that hides itself after a few seconds, fullscreen that shows only the picture, media keys, and Back that leaves a text field before it navigates.
+- **Six languages.** English, Deutsch, Türkçe, Español (España), Français and العربية, with a right-to-left layout for Arabic. The application follows the language of the device until you choose one in Settings.
 
 ## Security in one paragraph
 

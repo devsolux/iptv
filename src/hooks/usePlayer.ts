@@ -1,6 +1,7 @@
 import { type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import { api, errorMessage } from '../lib/bridge';
 import type { Playback } from '../lib/contracts';
+import type { Text } from '../lib/i18n/catalog';
 import {
   CODEC,
   dashErrorCode,
@@ -12,10 +13,12 @@ import {
   ReconnectBudget,
   relayFailure,
 } from '../lib/playback';
+import { languageStore } from '../store/language';
 
 export interface Track {
   index: number;
-  label: string;
+  /** The stream's own name; `null` when it has none. */
+  label: string | null;
 }
 export type Phase = 'opening' | 'buffering' | 'playing' | 'paused' | 'gesture' | 'error';
 export interface Position {
@@ -26,7 +29,7 @@ export interface Position {
 }
 interface PlayerState {
   phase: Phase;
-  message: string;
+  message: Text | null;
   /** The failure happened before any frame played, so another stream variant may help. */
   startFailed: boolean;
   session: Playback | null;
@@ -45,7 +48,7 @@ interface TrackControls {
 }
 const initial: PlayerState = {
   phase: 'opening',
-  message: '',
+  message: null,
   startFailed: false,
   session: null,
   live: false,
@@ -57,7 +60,7 @@ const initial: PlayerState = {
   selectedAudio: 0,
   selectedSubtitle: -1,
 };
-const RECONNECTING = 'Reconnecting to the stream…';
+const RECONNECTING: Text = { key: 'player.reconnecting' };
 function positionOf(element: HTMLVideoElement): Position {
   const last = element.seekable.length - 1;
   return {
@@ -100,12 +103,12 @@ export function usePlayer(
     let lastTick = 0;
     let live = false;
     /** Message to prefer when the native fallback fails after an engine already diagnosed it. */
-    let pendingMessage: string | null = null;
+    let pendingMessage: Text | null = null;
     setState({
       ...initial,
       muted: element.muted,
       volume: element.volume,
-      message: reconnecting.current ? RECONNECTING : '',
+      message: reconnecting.current ? RECONNECTING : null,
     });
     reconnecting.current = false;
     const patch = (change: Partial<PlayerState>) => {
@@ -115,7 +118,7 @@ export function usePlayer(
       live = value;
       patch({ live: value });
     };
-    const fail = (message: string) => {
+    const fail = (message: Text) => {
       if (disposed || failed) return;
       failed = true;
       const release = releaseEngine;
@@ -129,7 +132,7 @@ export function usePlayer(
      * A stream that already played and then dropped is reopened through a fresh relay session
      * (new probe, new engine) within a bounded budget; anything else fails with `message`.
      */
-    const reconnect = (message: string) => {
+    const reconnect = (message: Text) => {
       if (disposed || failed) return;
       if (!everPlayed || !reconnects.current.take(Date.now())) {
         fail(message);
@@ -147,18 +150,17 @@ export function usePlayer(
       void element.play().catch((error: unknown) => {
         if (disposed || !(error instanceof DOMException)) return;
         if (error.name === 'NotAllowedError')
-          patch({ phase: 'gesture', message: 'Press Play to start this channel.' });
+          patch({ phase: 'gesture', message: { key: 'playback.gesture' } });
         // AbortError: a newer load interrupted this play request; the next load reports itself.
         else if (error.name === 'NotSupportedError') fail(FORMAT);
-        else if (error.name !== 'AbortError')
-          fail('This device could not start the stream. Try another stream variant.');
+        else if (error.name !== 'AbortError') fail({ key: 'playback.notStarted' });
       });
     };
     const startMpegts = async (type: 'mpegts' | 'flv', url: string) => {
       const { default: mpegts } = await import('mpegts.js');
       if (disposed || failed) return;
       if (!mpegts.isSupported()) {
-        fail('MPEG-TS playback is unavailable in this system WebView.');
+        fail({ key: 'playback.noMpegts' });
         return;
       }
       releaseEngine();
@@ -210,12 +212,12 @@ export function usePlayer(
               ...current,
               phase: 'buffering',
               // The play prompt is answered; the loading overlay must not keep showing it.
-              message: current.phase === 'gesture' ? '' : current.message,
+              message: current.phase === 'gesture' ? null : current.message,
             },
       );
     const playing = () => {
       everPlayed = true;
-      patch({ phase: 'playing', message: '', position: positionOf(element) });
+      patch({ phase: 'playing', message: null, position: positionOf(element) });
     };
     /** A live stream only ends when its connection does; reopen it. */
     const ended = () => {
@@ -283,7 +285,18 @@ export function usePlayer(
         session = prepared;
         patch({ session, phase: 'buffering' });
         if (prepared.native) {
-          await api.playNative(prepared.sessionId);
+          const { t, language } = languageStore.getState().i18n;
+          await api.playNative(prepared.sessionId, language, {
+            retry: t('native.retry'),
+            close: t('native.close'),
+            ended: t('native.ended'),
+            lost: t('native.lost'),
+            format: t('native.format'),
+            codec: t('native.codec'),
+            audio: t('native.audio'),
+            drm: t('native.drm'),
+            stopped: t('native.stopped'),
+          });
           if (!disposed) onEnd.current();
           return;
         }
@@ -307,7 +320,7 @@ export function usePlayer(
           if (disposed) return;
           if (!Hls.isSupported()) {
             if (nativeHls) startNative();
-            else fail('HLS playback is unavailable in this system WebView.');
+            else fail({ key: 'playback.noHls' });
           } else {
             const hls = new Hls({
               enableWorker: true,
@@ -334,7 +347,7 @@ export function usePlayer(
               patch({
                 audio: hls.audioTracks.map((track, index) => ({
                   index,
-                  label: track.name || track.lang || `Audio ${index + 1}`,
+                  label: track.name || track.lang || null,
                 })),
               }),
             );
@@ -342,7 +355,7 @@ export function usePlayer(
               patch({
                 subtitles: hls.subtitleTracks.map((track, index) => ({
                   index,
-                  label: track.name || track.lang || `Subtitles ${index + 1}`,
+                  label: track.name || track.lang || null,
                 })),
               }),
             );
@@ -406,10 +419,10 @@ export function usePlayer(
             patch({
               audio: player
                 .getTracksFor('audio')
-                .map((track, index) => ({ index, label: track.lang || `Audio ${index + 1}` })),
+                .map((track, index) => ({ index, label: track.lang || null })),
               subtitles: player
                 .getTracksFor('text')
-                .map((track, index) => ({ index, label: track.lang || `Subtitles ${index + 1}` })),
+                .map((track, index) => ({ index, label: track.lang || null })),
             });
             autoplay();
           });
@@ -480,7 +493,7 @@ export function usePlayer(
         setState((state) => ({
           ...state,
           phase: 'error',
-          message: 'The stream could not resume. Retry the channel.',
+          message: { key: 'playback.notResumed' },
         }));
       });
     else element.pause();

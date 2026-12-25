@@ -2,19 +2,24 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { Empty, ErrorNotice, Loading } from '../components/Feedback';
-import { countryName, Flag } from '../components/Flag';
+import { Flag } from '../components/Flag';
 import { Icon } from '../components/Icon';
 import { focusNavigation, focusPageStart } from '../components/Shell';
 import { useColumns } from '../hooks/useColumns';
 import { useDpadFocus } from '../hooks/useDpadFocus';
+import { readingKey } from '../hooks/useDpadScope';
 import { api, errorMessage } from '../lib/bridge';
+import type { Text } from '../lib/i18n/catalog';
+import { useI18n } from '../store/language';
 import { useUiStore } from '../store/ui';
+
 export default function CountriesPage() {
+  const { t, locale, country: countryName } = useI18n();
   const sourceId = useUiStore((s) => s.sourceId);
   const epoch = useUiStore((s) => s.catalogueEpoch);
   const [countries, setCountries] = useState<Awaited<ReturnType<typeof api.countries>>>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<Text | null>(null);
   const [search, setSearch] = useState('');
   const navigate = useNavigate();
   const viewport = useRef<HTMLElement>(null);
@@ -23,10 +28,13 @@ export default function CountriesPage() {
     () =>
       countries.filter(
         (country) =>
-          countryName(country.code).toLowerCase().includes(search.toLowerCase()) ||
+          // Turkish has two letters i, whose lower case depends on the language.
+          countryName(country.code)
+            .toLocaleLowerCase(locale)
+            .includes(search.toLocaleLowerCase(locale)) ||
           country.code.toLowerCase().includes(search.toLowerCase()),
       ),
-    [countries, search],
+    [countries, countryName, locale, search],
   );
   const virtual = useVirtualizer({
     count: Math.ceil(visible.length / columns),
@@ -51,7 +59,7 @@ export default function CountriesPage() {
       .then((data) => {
         if (active) {
           setCountries(data);
-          setError('');
+          setError(null);
         }
       })
       .catch((error: unknown) => {
@@ -73,20 +81,20 @@ export default function CountriesPage() {
     <section className="page catalogue-page">
       <header className="page-heading">
         <div>
-          <span className="eyebrow">A WORLD OF CHANNELS</span>
-          <h1>Countries</h1>
-          <p className="muted">Explore the countries represented in your sources.</p>
+          <span className="eyebrow">{t('countries.eyebrow')}</span>
+          <h1>{t('nav.countries')}</h1>
+          <p className="muted">{t('countries.hint')}</p>
         </div>
       </header>
       <label className="search-field country-search">
         <Icon name="search" />
-        <span className="sr-only">Search countries</span>
+        <span className="sr-only">{t('countries.search')}</span>
         <input
           id="page-focus-start"
           type="search"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Find a country"
+          placeholder={t('countries.searchPlaceholder')}
           onKeyDown={(event) => {
             if (event.key === 'ArrowDown') {
               event.preventDefault();
@@ -98,15 +106,10 @@ export default function CountriesPage() {
       {error && <ErrorNotice message={error} />}
       {loading && <Loading />}
       {!loading && !visible.length && (
-        <Empty
-          title={countries.length ? 'No matching countries.' : 'Add a country to your source.'}
-        >
-          <p>
-            Countries come from M3U country tags, iptv-org selections or the default country
-            configured with a source.
-          </p>
+        <Empty title={t(countries.length ? 'countries.noMatch' : 'countries.empty')}>
+          <p>{t('countries.emptyHint')}</p>
           <Link className="button primary" to="/sources">
-            Manage sources
+            {t('common.manageSources')}
           </Link>
         </Empty>
       )}
@@ -115,10 +118,10 @@ export default function CountriesPage() {
         className="virtual-viewport"
         // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable region must stay keyboard-focusable and is the focus fallback for virtualized cards.
         tabIndex={0}
-        aria-label="Countries"
+        aria-label={t('nav.countries')}
         onKeyDown={(event) => {
           focus.onKeyDown(event);
-          if (!event.defaultPrevented && event.key === 'ArrowLeft') {
+          if (!event.defaultPrevented && readingKey(event) === 'ArrowLeft') {
             event.preventDefault();
             focusNavigation();
           }
@@ -154,7 +157,7 @@ export default function CountriesPage() {
                     >
                       <Flag code={country.code} />
                       <strong>{countryName(country.code)}</strong>
-                      <span>{country.count.toLocaleString()} channels</span>
+                      <span>{t('countries.count', { count: country.count })}</span>
                     </button>
                   ) : null;
                 },

@@ -4,4 +4,8 @@
   <key>NSAppTransportSecurity</key><dict>
     <key>NSAllowsLocalNetworking</key><true/>
   </dict>
+  <key>CFBundleLocalizations</key><array>
+    <string>en</string><string>de</string><string>tr</string>
+    <string>es</string><string>fr</string><string>ar</string>
+  </array>
 </dict></plist>

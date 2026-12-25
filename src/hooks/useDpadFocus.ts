@@ -7,6 +7,7 @@ import {
   useState,
 } from 'react';
 import { gridNeighbour, isDirection } from '../lib/focus';
+import { readingKey } from './useDpadScope';
 
 interface Options {
   container: RefObject<HTMLElement | null>;
@@ -59,9 +60,10 @@ export function useDpadFocus(options: Options) {
   }, [options.updateToken, options.count, selected]);
   const onKeyDown = useCallback(
     (event: KeyboardEvent<HTMLElement>) => {
-      if (!isDirection(event.key)) return;
+      const key = readingKey(event);
+      if (!isDirection(key)) return;
       const current = latest.current;
-      const next = gridNeighbour(active.current, current.count, current.columns, event.key);
+      const next = gridNeighbour(active.current, current.count, current.columns, key);
       if (next !== null) {
         event.preventDefault();
         event.stopPropagation();

@@ -12,6 +12,7 @@ import {
   permanentRelayFailure,
   ReconnectBudget,
   relayFailure,
+  STOPPED,
   TOO_LARGE,
 } from '../../src/lib/playback.ts';
 
@@ -51,7 +52,7 @@ test('media element errors keep distinct messages', () => {
   assert.equal(mediaFailure(2), LOST);
   assert.equal(mediaFailure(3), CODEC);
   assert.equal(mediaFailure(4), FORMAT);
-  assert.match(mediaFailure(undefined), /unexpectedly/);
+  assert.equal(mediaFailure(undefined), STOPPED);
 });
 
 test('reconnection is bounded per sliding window', () => {

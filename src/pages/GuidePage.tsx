@@ -6,16 +6,16 @@ import { Empty, ErrorNotice, Loading } from '../components/Feedback';
 import { Filters } from '../components/Filters';
 import { focusNavigation, focusPageStart } from '../components/Shell';
 import { useCatalogue } from '../hooks/useCatalogue';
-import { dpadScope } from '../hooks/useDpadScope';
+import { dpadScope, readingKey } from '../hooks/useDpadScope';
 import { useFilters } from '../hooks/useFilters';
 import { api, BridgeError, errorMessage } from '../lib/bridge';
 import type { Channel, Programme } from '../lib/contracts';
 import { nearestAtTime, timelineSpans } from '../lib/focus';
+import type { Text } from '../lib/i18n/catalog';
+import { useI18n } from '../store/language';
 import { useUiStore } from '../store/ui';
 
 const WINDOW = 3 * 3600;
-const clock = (value: number) =>
-  new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' }).format(value * 1000);
 const initialStart = () => Math.floor(Date.now() / 1000 / 1800) * 1800;
 interface Selection {
   index: number;
@@ -23,6 +23,10 @@ interface Selection {
   header: boolean;
 }
 export default function GuidePage() {
+  const { t, number, date, dir } = useI18n();
+  const clock = (value: number) => date(value, { hour: '2-digit', minute: '2-digit' });
+  // Time runs in reading direction, like the columns of the page.
+  const startEdge = dir === 'rtl' ? 'right' : 'left';
   const filters = useFilters();
   const catalogue = useCatalogue(filters);
   const viewport = useRef<HTMLElement>(null);
@@ -31,7 +35,7 @@ export default function GuidePage() {
   const [start, setStart] = useState(initialStart);
   const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
   const [programmes, setProgrammes] = useState<Programme[]>([]);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<Text | null>(null);
   const [guideLoading, setGuideLoading] = useState(false);
   const [selection, setSelection] = useState<Selection>({ index: 0, time: now, header: false });
   const selected = useRef(selection);
@@ -78,7 +82,7 @@ export default function GuidePage() {
         .then((result) => {
           if (active) {
             setProgrammes(result.items);
-            setError('');
+            setError(null);
           }
         })
         .catch((error: unknown) => {
@@ -168,22 +172,19 @@ export default function GuidePage() {
     <section className="page guide-page" data-cached-pages={catalogue.pages.size}>
       <header className="page-heading">
         <div>
-          <span className="eyebrow">PLAN YOUR VIEWING</span>
-          <h1>TV guide</h1>
+          <span className="eyebrow">{t('guide.eyebrow')}</span>
+          <h1>{t('nav.guide')}</h1>
           <p className="muted">
-            {new Intl.DateTimeFormat(undefined, {
-              weekday: 'long',
-              day: 'numeric',
-              month: 'long',
-            }).format(start * 1000)}{' '}
-            · Times shown in your device timezone
+            {t('guide.timezone', {
+              date: date(start, { weekday: 'long', day: 'numeric', month: 'long' }),
+            })}
           </p>
         </div>
         <div
           className="heading-actions"
           id="page-actions"
           role="toolbar"
-          aria-label="Guide time window"
+          aria-label={t('guide.window')}
           onKeyDown={(event) => {
             if (event.key === 'ArrowDown') {
               event.preventDefault();
@@ -195,10 +196,10 @@ export default function GuidePage() {
             type="button"
             data-focus
             className="button secondary"
-            aria-label="Previous three hours"
+            aria-label={t('guide.previous')}
             onClick={() => moveWindow(-1)}
           >
-            ←
+            {dir === 'rtl' ? '→' : '←'}
           </button>
           <button
             type="button"
@@ -210,16 +211,16 @@ export default function GuidePage() {
               requestFocus({ ...selection, time: now, header: false });
             }}
           >
-            Now
+            {t('guide.now')}
           </button>
           <button
             type="button"
             data-focus
             className="button secondary"
-            aria-label="Next three hours"
+            aria-label={t('guide.next')}
             onClick={() => moveWindow(1)}
           >
-            →
+            {dir === 'rtl' ? '←' : '→'}
           </button>
         </div>
       </header>
@@ -231,14 +232,14 @@ export default function GuidePage() {
           onRetry={() => catalogue.pager.reset(filters)}
         />
       ) : null}
-      {!catalogue.ready && <Loading label="Opening the guide…" />}
+      {!catalogue.ready && <Loading label={t('guide.opening')} />}
       {catalogue.ready && !catalogue.total && (
-        <Empty title="Your guide is waiting.">
-          <p>Add a playlist and an XMLTV feed in Sources, or clear your channel filters.</p>
+        <Empty title={t('guide.empty')}>
+          <p>{t('guide.emptyHint')}</p>
         </Empty>
       )}
       <div className="guide-axis">
-        <div>CHANNEL</div>
+        <div>{t('guide.channel')}</div>
         <div className="guide-times">
           {Array.from({ length: 6 }, (_, index) => start + index * 1800).map((time) => (
             <span key={time}>{clock(time)}</span>
@@ -250,19 +251,20 @@ export default function GuidePage() {
         className="virtual-viewport guide-viewport"
         // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable region must stay keyboard-focusable and is the focus fallback for virtualized rows.
         tabIndex={0}
-        aria-label="TV guide"
+        aria-label={t('nav.guide')}
         onKeyDown={(event) => {
           const current = selected.current;
-          if (event.key === 'ArrowUp') {
+          const key = readingKey(event);
+          if (key === 'ArrowUp') {
             event.preventDefault();
             if (!current.index) focusPageStart();
             else requestFocus({ ...current, index: current.index - 1 });
-          } else if (event.key === 'ArrowDown') {
+          } else if (key === 'ArrowDown') {
             event.preventDefault();
             requestFocus({ ...current, index: current.index + 1 });
-          } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+          } else if (key === 'ArrowLeft' || key === 'ArrowRight') {
             event.preventDefault();
-            const forward = event.key === 'ArrowRight';
+            const forward = key === 'ArrowRight';
             if (current.header && !forward) {
               focusNavigation();
               return;
@@ -279,7 +281,7 @@ export default function GuidePage() {
             if (next) requestFocus({ ...current, time: Math.max(start, next.start) + 1 });
             else if (forward) moveWindow(1);
             else requestFocus({ ...current, header: true });
-          } else if (event.key === 'Enter' && event.target === event.currentTarget && activeChannel)
+          } else if (key === 'Enter' && event.target === event.currentTarget && activeChannel)
             play(activeChannel);
         }}
       >
@@ -312,10 +314,12 @@ export default function GuidePage() {
                   {...bind(channel, row.index, 'header', selection.time, true)}
                   onClick={() => play(channel)}
                 >
-                  <span className="channel-number">{String(row.index + 1).padStart(3, '0')}</span>
+                  <span className="channel-number">
+                    {number(row.index + 1, { minimumIntegerDigits: 3, useGrouping: false })}
+                  </span>
                   <span className="guide-identity">
                     <ChannelArt name={channel.name} logoUrl={channel.logoUrl} compact />
-                    <strong>{channel.name}</strong>
+                    <strong dir="auto">{channel.name}</strong>
                   </span>
                 </button>
                 <div className="programme-track">
@@ -327,7 +331,7 @@ export default function GuidePage() {
                       {...bind(channel, row.index, 'empty', selection.time)}
                       onClick={() => play(channel)}
                     >
-                      {guideLoading ? 'Loading guide…' : 'No guide data · Watch live'}
+                      {t(guideLoading ? 'guide.loading' : 'guide.noData')}
                     </button>
                   )}
                   {spans.map(({ item, left, width }) => (
@@ -335,7 +339,7 @@ export default function GuidePage() {
                       key={`${item.start}:${item.end}:${item.title}`}
                       type="button"
                       className="programme"
-                      style={{ left: `${left}%`, width: `${width}%` }}
+                      style={{ [startEdge]: `${left}%`, width: `${width}%` }}
                       tabIndex={
                         selection.index === row.index && !selection.header && chosen === item
                           ? 0
@@ -348,18 +352,22 @@ export default function GuidePage() {
                         Math.max(start, item.start) + 1,
                       )}
                       onClick={() => play(channel)}
-                      aria-label={`${item.title}, ${clock(item.start)}. Watch ${channel.name} live.`}
+                      aria-label={t('guide.programme', {
+                        title: item.title || t('guide.untitled'),
+                        time: clock(item.start),
+                        channel: channel.name,
+                      })}
                     >
                       <small>
-                        {clock(item.start)} — {clock(item.end)}
+                        {t('guide.range', { start: clock(item.start), end: clock(item.end) })}
                       </small>
-                      <strong>{item.title || 'Untitled programme'}</strong>
+                      <strong dir="auto">{item.title || t('guide.untitled')}</strong>
                     </button>
                   ))}
                   {now >= start && now < start + WINDOW && (
                     <div
                       className="now-line"
-                      style={{ left: `${((now - start) / WINDOW) * 100}%` }}
+                      style={{ [startEdge]: `${((now - start) / WINDOW) * 100}%` }}
                       aria-hidden="true"
                     />
                   )}
@@ -370,11 +378,10 @@ export default function GuidePage() {
         </div>
       </section>
       <aside className="programme-detail" aria-live="polite">
-        <strong>{activeProgramme?.title || activeChannel?.name || 'Explore your TV guide'}</strong>
-        <p>
-          {activeProgramme?.description ||
-            'Up and down keep your selected time. Left and right explore programmes. Enter watches the channel live.'}
-        </p>
+        <strong dir="auto">
+          {activeProgramme?.title || activeChannel?.name || t('guide.explore')}
+        </strong>
+        <p dir="auto">{activeProgramme?.description || t('guide.help')}</p>
       </aside>
     </section>
   );

@@ -7,26 +7,29 @@ import {
   guideSchema,
   iptvOrgCatalogSchema,
   jobSchema,
+  languageSchema,
   playbackSchema,
   publicErrorSchema,
   type SourceInput,
   sourceSchema,
   statusSchema,
+  systemLanguagesSchema,
 } from './contracts';
+import type { Text } from './i18n/catalog';
 
 export const isPreview = import.meta.env.DEV && !isTauri();
 export class BridgeError extends Error {
   readonly code: string;
-  constructor(code: string, message: string) {
-    super(message);
+  readonly text: Text;
+  constructor(code: string, text: Text) {
+    super(code);
     this.name = 'BridgeError';
     this.code = code;
+    this.text = text;
   }
 }
-export function errorMessage(error: unknown): string {
-  return error instanceof BridgeError
-    ? error.message
-    : 'The operation could not be completed. Please retry.';
+export function errorMessage(error: unknown): Text {
+  return error instanceof BridgeError ? error.text : { key: 'error.internal' };
 }
 async function call<T>(
   command: string,
@@ -39,29 +42,37 @@ async function call<T>(
       // Compiled away in production. This is synthetic, read-only UI data, not an alternate parser.
       result = await (await import('./preview')).previewCommand(command, args);
     } else {
-      if (!isTauri())
-        throw new BridgeError(
-          'RUNTIME',
-          'Start IPTV with the Tauri application, not as a standalone website.',
-        );
+      if (!isTauri()) throw new BridgeError('RUNTIME', { key: 'error.runtime' });
       result = await invoke<unknown>(command, args);
     }
     const parsed = schema.safeParse(result);
-    if (!parsed.success)
-      throw new BridgeError('CONTRACT', 'The application returned an incompatible response.');
+    if (!parsed.success) throw new BridgeError('CONTRACT', { key: 'error.contract' });
     return parsed.data;
   } catch (error) {
     if (error instanceof BridgeError) throw error;
     const parsed = publicErrorSchema.safeParse(error);
-    if (parsed.success) throw new BridgeError(parsed.data.code, parsed.data.message);
+    if (parsed.success)
+      throw new BridgeError(
+        parsed.data.code,
+        parsed.data.code === 'PREVIEW' ? { key: 'error.preview' } : { native: parsed.data.message },
+      );
     // Never render native exception strings, which might contain URLs or credentials.
-    throw new BridgeError('INTERNAL', 'The operation could not be completed. Please retry.');
+    throw new BridgeError('INTERNAL', { key: 'error.internal' });
   }
 }
+/** Mirrors `PlayerTexts` of the player plugin. */
+type NativePlayerTexts = Record<
+  'retry' | 'close' | 'ended' | 'lost' | 'format' | 'codec' | 'audio' | 'drm' | 'stopped',
+  string
+>;
 const empty = z.null().transform(() => undefined);
 export const api = {
   status: () => call('app_status', {}, statusSchema),
   exit: () => call('exit_app', {}, empty),
+  systemLanguages: () => call('system_languages', {}, systemLanguagesSchema),
+  language: () => call('get_language', {}, languageSchema),
+  setLanguage: (language: string | null) => call('set_language', { language }, empty),
+  setMenuLabels: (labels: Record<string, string>) => call('set_menu_labels', { labels }, empty),
   jobs: () => call('list_jobs', {}, z.array(jobSchema).max(64)),
   countries: (sourceId: string | null) =>
     call(
@@ -95,6 +106,7 @@ export const api = {
     call('set_epg_mapping', { channelId, feedId, epgId }, empty),
   openPlayback: (channelId: string, variant = 0) =>
     call('open_playback', { channelId, variant }, playbackSchema),
-  playNative: (sessionId: string) => call('play_native', { sessionId }, empty),
+  playNative: (sessionId: string, language: string, texts: NativePlayerTexts) =>
+    call('play_native', { sessionId, language, texts }, empty),
   closePlayback: (sessionId: string) => call('close_playback', { sessionId }, empty),
 };

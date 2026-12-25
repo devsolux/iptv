@@ -11,13 +11,16 @@ import { focusNavigation, focusPageStart } from '../components/Shell';
 import { useCatalogue } from '../hooks/useCatalogue';
 import { useColumns } from '../hooks/useColumns';
 import { useDpadFocus } from '../hooks/useDpadFocus';
-import { dpadScope } from '../hooks/useDpadScope';
+import { dpadScope, readingKey } from '../hooks/useDpadScope';
 import { useFilters } from '../hooks/useFilters';
 import { api, errorMessage, isPreview } from '../lib/bridge';
 import type { Channel } from '../lib/contracts';
+import type { Text } from '../lib/i18n/catalog';
+import { useI18n } from '../store/language';
 import { useUiStore } from '../store/ui';
 
 export default function ChannelsPage({ favoritesOnly = false }: { favoritesOnly?: boolean }) {
+  const { t, number } = useI18n();
   const filters = useFilters(favoritesOnly);
   const scope = JSON.stringify({ view: 'channels', filters });
   const bookmark = useMemo(() => useUiStore.getState().focus[scope], [scope]);
@@ -27,7 +30,7 @@ export default function ChannelsPage({ favoritesOnly = false }: { favoritesOnly?
   const navigate = useNavigate();
   const location = useLocation();
   const [action, setAction] = useState<Channel | null>(null);
-  const [actionError, setActionError] = useState('');
+  const [actionError, setActionError] = useState<Text | null>(null);
   const [saving, setSaving] = useState(false);
   const pendingRestore = useRef<number | null>(null);
   const virtual = useVirtualizer({
@@ -89,14 +92,14 @@ export default function ChannelsPage({ favoritesOnly = false }: { favoritesOnly?
   const openActions = () => {
     const channel = catalogue.pager.at(focus.selected);
     if (channel) {
-      setActionError('');
+      setActionError(null);
       setAction(channel);
     }
   };
   async function favorite() {
     if (!action) return;
     setSaving(true);
-    setActionError('');
+    setActionError(null);
     try {
       await api.favorite(action.id, !action.favorite);
       useUiStore.getState().invalidate();
@@ -112,20 +115,20 @@ export default function ChannelsPage({ favoritesOnly = false }: { favoritesOnly?
       <header className="page-heading">
         <div>
           <span className="eyebrow">
-            {favoritesOnly ? 'YOUR SHORTLIST' : 'FIND SOMETHING GOOD'}
+            {t(favoritesOnly ? 'favorites.eyebrow' : 'channels.eyebrow')}
           </span>
-          <h1>{favoritesOnly ? 'Favorites' : 'Live TV'}</h1>
+          <h1>{t(favoritesOnly ? 'nav.favorites' : 'nav.channels')}</h1>
           <p className="muted">
             {catalogue.ready
-              ? `${catalogue.total.toLocaleString()} channels in your library`
-              : 'Your next channel is here.'}
+              ? t('channels.count', { count: catalogue.total })
+              : t('channels.waiting')}
           </p>
         </div>
         <div
           className="heading-actions"
           id="page-actions"
           role="toolbar"
-          aria-label="Page actions"
+          aria-label={t('common.pageActions')}
           onKeyDown={(event) => {
             if (event.key === 'ArrowDown') {
               event.preventDefault();
@@ -137,7 +140,7 @@ export default function ChannelsPage({ favoritesOnly = false }: { favoritesOnly?
             type="button"
             data-focus
             className="icon-button"
-            aria-label="Reload catalogue"
+            aria-label={t('channels.reload')}
             onClick={() => useUiStore.getState().invalidate()}
           >
             <Icon name="refresh" />
@@ -149,7 +152,7 @@ export default function ChannelsPage({ favoritesOnly = false }: { favoritesOnly?
             onClick={openActions}
             disabled={!catalogue.total}
           >
-            Channel actions <Icon name="more" size={18} />
+            {t('channels.actions')} <Icon name="more" size={18} />
           </button>
         </div>
       </header>
@@ -162,14 +165,10 @@ export default function ChannelsPage({ favoritesOnly = false }: { favoritesOnly?
       ) : null}
       {!catalogue.ready && <Loading />}
       {catalogue.ready && !catalogue.total && !catalogue.error && (
-        <Empty title={favoritesOnly ? 'Keep your favorites close.' : 'Your library starts here.'}>
-          <p>
-            {favoritesOnly
-              ? 'Use Channel actions to save the channels you watch most.'
-              : 'Add an M3U source or clear your filters to find channels.'}
-          </p>
+        <Empty title={t(favoritesOnly ? 'favorites.empty' : 'channels.empty')}>
+          <p>{t(favoritesOnly ? 'favorites.emptyHint' : 'channels.emptyHint')}</p>
           <Link className="button primary" to="/sources">
-            Manage sources
+            {t('common.manageSources')}
           </Link>
         </Empty>
       )}
@@ -178,7 +177,7 @@ export default function ChannelsPage({ favoritesOnly = false }: { favoritesOnly?
         className="virtual-viewport channel-viewport"
         // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable region must stay keyboard-focusable and is the focus fallback for virtualized cards.
         tabIndex={0}
-        aria-label="Channel grid"
+        aria-label={t('channels.grid')}
         data-roving-container
         onKeyDown={(event) => {
           if (event.key === 'ContextMenu' || event.key.toLowerCase() === 'm') {
@@ -192,7 +191,7 @@ export default function ChannelsPage({ favoritesOnly = false }: { favoritesOnly?
             return;
           }
           focus.onKeyDown(event);
-          if (!event.defaultPrevented && event.key === 'ArrowLeft') {
+          if (!event.defaultPrevented && readingKey(event) === 'ArrowLeft') {
             event.preventDefault();
             focusNavigation();
           }
@@ -235,18 +234,22 @@ export default function ChannelsPage({ favoritesOnly = false }: { favoritesOnly?
                       data-channel-index={index}
                       {...focus.bind(index)}
                       onClick={() => play(channel)}
-                      aria-label={`Play ${channel.name}`}
+                      aria-label={t('channels.play', { name: channel.name })}
                     >
                       <div className="channel-card-top">
-                        <span className="channel-number">{String(index + 1).padStart(3, '0')}</span>
+                        <span className="channel-number">
+                          {number(index + 1, { minimumIntegerDigits: 3, useGrouping: false })}
+                        </span>
                         <span className="channel-status">
-                          {channel.hasEpg ? 'GUIDE' : 'CHANNEL'}
+                          {t(channel.hasEpg ? 'channels.withGuide' : 'channels.withoutGuide')}
                           {channel.favorite && <Icon name="star" size={14} />}
                         </span>
                       </div>
                       <ChannelArt name={channel.name} logoUrl={channel.logoUrl} />
                       <div className="channel-card-bottom">
-                        <span className="channel-name">{channel.name}</span>
+                        <span className="channel-name" dir="auto">
+                          {channel.name}
+                        </span>
                         <Flag code={channel.country.split(/[,;\s]/)[0] ?? ''} />
                       </div>
                     </button>
@@ -257,8 +260,8 @@ export default function ChannelsPage({ favoritesOnly = false }: { favoritesOnly?
         </div>
       </section>
       <footer className="remote-hint">
-        Arrow keys to explore <span>·</span> Enter to watch <span>·</span> Menu / M for actions{' '}
-        <span>·</span> Back to return
+        {t('channels.hintExplore')} <span>·</span> {t('channels.hintWatch')} <span>·</span>{' '}
+        {t('channels.hintActions')} <span>·</span> {t('channels.hintBack')}
       </footer>
       {action && (
         <Modal
@@ -269,8 +272,8 @@ export default function ChannelsPage({ favoritesOnly = false }: { favoritesOnly?
           }}
         >
           <p className="muted">
-            {action.variants} stream {action.variants === 1 ? 'variant' : 'variants'} ·{' '}
-            {action.hasEpg ? 'Guide matched' : 'No guide match'}
+            {t('channels.variants', { count: action.variants })} ·{' '}
+            {t(action.hasEpg ? 'channels.guideMatched' : 'channels.guideMissing')}
           </p>
           {actionError && <ErrorNotice message={actionError} />}
           <div className="modal-actions">
@@ -280,7 +283,7 @@ export default function ChannelsPage({ favoritesOnly = false }: { favoritesOnly?
               className="button primary"
               onClick={() => play(action)}
             >
-              Watch channel
+              {t('channels.watch')}
             </button>
             <button
               type="button"
@@ -289,7 +292,7 @@ export default function ChannelsPage({ favoritesOnly = false }: { favoritesOnly?
               disabled={saving || isPreview}
               onClick={() => void favorite()}
             >
-              {action.favorite ? 'Remove favorite' : 'Add to favorites'}
+              {t(action.favorite ? 'favorites.remove' : 'favorites.add')}
             </button>
           </div>
         </Modal>

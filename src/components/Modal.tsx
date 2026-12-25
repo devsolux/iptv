@@ -1,6 +1,8 @@
 import { type ReactNode, useEffect, useId, useRef } from 'react';
 import { dpadScope } from '../hooks/useDpadScope';
+import { useI18n } from '../store/language';
 import { Icon } from './Icon';
+
 export function Modal({
   title,
   children,
@@ -10,6 +12,7 @@ export function Modal({
   children: ReactNode;
   onClose: () => void;
 }) {
+  const { t } = useI18n();
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const close = useRef(onClose);
@@ -42,12 +45,14 @@ export function Modal({
       }}
     >
       <header className="modal-heading">
-        <h2 id={titleId}>{title}</h2>
+        <h2 id={titleId}>
+          <bdi>{title}</bdi>
+        </h2>
         <button
           type="button"
           data-focus
           className="icon-button"
-          aria-label="Close dialog"
+          aria-label={t('common.closeDialog')}
           onClick={onClose}
         >
           <Icon name="close" />

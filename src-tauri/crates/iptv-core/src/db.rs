@@ -19,10 +19,11 @@ const CHANNEL_FILTER: &str = "FROM channel_entries c JOIN sources s ON s.id=c.so
             AND (?5=0 OR EXISTS(SELECT 1 FROM favorites f WHERE f.channel_id=c.id)) AND (?6 IS NULL OR EXISTS(SELECT 1 FROM channel_countries cc WHERE cc.generation=c.generation AND cc.channel_id=c.id AND cc.code=?6))";
 
 /// Ordered schema migrations; each ends by setting `user_version` to its position.
-const MIGRATIONS: [&str; 3] = [
+const MIGRATIONS: [&str; 4] = [
     include_str!("../migrations/001_initial.sql"),
     include_str!("../migrations/002_source_kind.sql"),
     include_str!("../migrations/003_channel_logo.sql"),
+    include_str!("../migrations/004_preferences.sql"),
 ];
 
 #[derive(Clone)]
@@ -65,6 +66,32 @@ impl Database {
         connection.busy_timeout(Duration::from_secs(5))?;
         connection.execute_batch("PRAGMA foreign_keys=ON; PRAGMA synchronous=NORMAL; PRAGMA cache_size=-4096; PRAGMA temp_store=FILE;")?;
         Ok(connection)
+    }
+    /// The language chosen in Settings. `None` follows the system, and the interface decides which
+    /// languages exist, so a value it does not know counts as `None` there.
+    pub fn language(&self) -> Result<Option<String>> {
+        Ok(self
+            .connect()?
+            .query_row(
+                "SELECT value FROM preferences WHERE name='language'",
+                [],
+                |r| r.get(0),
+            )
+            .optional()?)
+    }
+    pub fn set_language(&self, language: Option<&str>) -> Result<()> {
+        let mut connection = self.connect()?;
+        let tx = write(&mut connection)?;
+        match language {
+            Some(id) if valid_language(id) => tx.execute(
+                "INSERT INTO preferences(name,value) VALUES('language',?1) ON CONFLICT(name) DO UPDATE SET value=excluded.value",
+                [id],
+            )?,
+            Some(_) => return Err(Error::Invalid("Invalid identifier.")),
+            None => tx.execute("DELETE FROM preferences WHERE name='language'", [])?,
+        };
+        tx.commit()?;
+        Ok(())
     }
     pub fn save_source(&self, input: &SourceInput, vault: &Vault) -> Result<String> {
         crate::network::validate_source(input)?;
@@ -455,6 +482,10 @@ pub fn private_directory(path: &Path) -> Result<()> {
         fs::set_permissions(path, fs::Permissions::from_mode(0o700))?;
     }
     Ok(())
+}
+/// A two-letter language code as the interface names its languages.
+pub fn valid_language(id: &str) -> bool {
+    id.len() == 2 && id.bytes().all(|byte| byte.is_ascii_lowercase())
 }
 pub fn valid_id(id: &str) -> Result<()> {
     Uuid::parse_str(id)

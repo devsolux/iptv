@@ -1,11 +1,4 @@
 import { useState } from 'react';
-export function countryName(code: string): string {
-  try {
-    return new Intl.DisplayNames(['en'], { type: 'region' }).of(code.toUpperCase()) ?? code;
-  } catch {
-    return code;
-  }
-}
 export function Flag({ code }: { code: string }) {
   const [failed, setFailed] = useState(false);
   const safe = /^[a-z]{2}$/i.test(code);

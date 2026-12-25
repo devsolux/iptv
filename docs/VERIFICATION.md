@@ -595,6 +595,26 @@ One packing attempt stopped with `failed to run linuxdeploy` without a reason in
 
 Not executed: a run of `release.yml` on GitHub, and with it Developer ID signing, notarization, Azure signing, Sigstore, the Intel Mac app, the x86_64 AppImage and both Windows installers. Playback in the AppImage was not tried, and neither was a Linux computer with a real desktop or with Wayland.
 
+## Interface in six languages (December 25, 2026)
+
+The interface speaks English, German, Turkish, Spanish, French and Arabic, follows the languages of the system and keeps a choice made in Settings ([design](ARCHITECTURE.md#interface-language)). New crate: `sys-locale` 0.3.2 (MIT or Apache-2.0), because WebKit names only the first language of the system. Migration 004 adds the table `preferences`; an older version of the application refuses a profile that has it.
+
+| Check | Result |
+| --- | --- |
+| `npm run typecheck`, `npm run lint` | Passed; the 8 style warnings existed before |
+| `npm test` | 33 passed. New: the language rule, restarts, a refused save, complete catalogs, placeholders, plural forms, forms of address, unused keys, the error texts of the Rust sources. Nine deliberate defects in a copy were each reported |
+| Playwright suite in Chromium | 26 passed, 18 of them new. It ran with the settings of the repository on port 1437, because another project's server used 1420 |
+| `cargo fmt`, Clippy, `cargo test --workspace --locked` | Passed; 44 tests, 4 live checks ignored |
+| `make verify-source verify-release test-sql lint-python`, `cargo audit` | Passed; 12 SQLite tests |
+| `make build-native` on macOS arm64 | Passed |
+| `make build-android-debug`, then `compileReleaseKotlin` of the player plugin | Passed with the rustup toolchain 1.100.1. Homebrew's `rustc` has no Android target |
+| The application in WKWebView with a hidden window and its own identifier, from a scratch copy with added output | Turkish from `tr-TR, de-DE`; Arabic after a click in Settings, right to left; Arabic after a restart with French as the system language; French at once after Automatic; Spanish after a restart with `es-MX`. The menu bar followed each time |
+| Menu bar of macOS | All 20 labels translated in every language |
+| English screens before and after, compared pixel by pixel at 390 and 1280 px | Equal except for the entry Settings and the clock |
+| Screens in Chromium in all languages at 390 and 1280 px | Looked at: channels, guide, countries, sources, player, dialogs, refused fields |
+
+Not executed: a check of the translations by native speakers; the window on Windows and Linux; a phone or Fire TV, and with it the texts of the Android player; a screen reader; a change of the system language while the application runs (tested with a simulated event). The Windows installer is not translated.
+
 ## Defects found by this verification
 
 Running the real toolchain for the first time exposed defects that are now fixed and covered:
@@ -617,6 +637,7 @@ Signed Android packages and installing them on a device; macOS Developer ID sign
 - Release run 38437449018 (`v1.0.0`) failed on the macOS `lipo` check and the Android `platforms;android-37` install; fixed on October 13, 2026 (see "Release workflow repair"). Resolved: release run 38444833311 for `v1.0.0` completed green the same day (see "Workflow update").
 - Resolved on December 4, 2026: `npm audit` no longer reports the `minimatch` advisory GHSA-g3hv-75wg-m249, and `make audit` passes since `cookie` 0.18.3 and `url` 2.5.9 fixed RUSTSEC-2026-0594 and RUSTSEC-2026-0592 (see "Dependency and runtime upgrade").
 - Tauri 2.13 changed Android back handling; check Back on a device and run `make build-android-debug` before the next release.
+- On screens below 720 px the search field of the Countries page is as high as the screen (`flex-basis: 100%` in a column). This is older than the change of December 25, 2026.
 - `make test-e2e` on its own reuses any server already listening on port 1420, even another project's. `make ci` starts its own and fails if the port is taken.
 
 ## Release acceptance checklist

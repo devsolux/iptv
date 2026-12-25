@@ -2,6 +2,11 @@ export type Direction = 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight';
 export function isDirection(key: string): key is Direction {
   return key === 'ArrowUp' || key === 'ArrowDown' || key === 'ArrowLeft' || key === 'ArrowRight';
 }
+/** The arrow in reading direction: where text runs from right to left, the next item is on the left. */
+export function readingArrow(key: string, rtl: boolean): string {
+  if (!rtl) return key;
+  return key === 'ArrowLeft' ? 'ArrowRight' : key === 'ArrowRight' ? 'ArrowLeft' : key;
+}
 /** null means the current focus scope owns no neighbour in this direction. */
 export function gridNeighbour(
   index: number,

@@ -142,13 +142,13 @@ p {
   border: 1px solid var(--line);
   border-radius: 4px;
   padding: 4px 6px;
-  margin-left: 4px;
+  margin-inline-start: 4px;
 }
 .header-actions {
   display: flex;
   align-items: center;
   gap: 22px;
-  padding-right: 8px;
+  padding-inline-end: 8px;
 }
 .local-label {
   display: flex;
@@ -174,7 +174,7 @@ p {
   overflow: hidden;
 }
 .sidebar {
-  border-right: 1px solid var(--line);
+  border-inline-end: 1px solid var(--line);
   background: #101827;
   display: flex;
   flex-direction: column;
@@ -194,6 +194,7 @@ p {
 }
 .nav-item {
   color: #a2b2ca;
+  background: transparent;
   display: flex;
   gap: 13px;
   align-items: center;
@@ -354,7 +355,7 @@ p {
   border-radius: 9px;
   min-width: 180px;
   flex: 1;
-  padding-left: 15px;
+  padding-inline-start: 15px;
   color: #768faf;
 }
 .search-field input {
@@ -364,7 +365,8 @@ p {
   font-size: 0.82rem;
   min-height: 48px;
   width: 100%;
-  padding: 10px 13px 10px 0;
+  padding: 10px 0;
+  padding-inline-end: 13px;
   outline-offset: 2px;
   border-radius: 7px;
 }
@@ -664,7 +666,7 @@ select {
   flex: none;
 }
 .guide-axis > div:first-child {
-  padding-left: 14px;
+  padding-inline-start: 14px;
   font-size: 0.57rem;
   letter-spacing: 0.1em;
 }
@@ -674,7 +676,7 @@ select {
   font-variant-numeric: tabular-nums;
 }
 .guide-times span {
-  padding-left: 10px;
+  padding-inline-start: 10px;
 }
 .guide-viewport {
   margin-top: 0;
@@ -719,7 +721,7 @@ select {
   bottom: 0;
   background: #1a2940;
   border: 1px solid #30435f;
-  border-left: 4px solid #334e73;
+  border-inline-start: 4px solid #334e73;
   border-radius: 4px;
   display: flex;
   flex-direction: column;
@@ -772,6 +774,7 @@ select {
   flex: none;
   min-height: 85px;
   max-height: 107px;
+  text-align: left;
 }
 .programme-detail strong {
   color: #cfdef4;
@@ -996,7 +999,7 @@ select {
   margin-bottom: 4px;
 }
 .live-badge {
-  margin-left: auto;
+  margin-inline-start: auto;
   font-size: 0.67rem;
   letter-spacing: 0.08em;
   display: flex;
@@ -1218,7 +1221,7 @@ select {
   }
   .sidebar {
     padding: 4px 7px max(5px, env(safe-area-inset-bottom));
-    border-right: none;
+    border-inline-end: none;
     border-top: 1px solid var(--line);
     flex: none;
   }
@@ -1236,6 +1239,7 @@ select {
     font-size: 0.57rem;
     border-radius: 8px;
     min-height: 57px;
+    text-align: center;
   }
   .nav-item svg {
     width: 20px;
@@ -1310,14 +1314,14 @@ select {
   }
   .guide-times span {
     font-size: 0.53rem;
-    padding-left: 3px;
+    padding-inline-start: 3px;
   }
   .guide-times span:nth-child(even) {
     visibility: hidden;
   }
   .programme {
     padding: 8px 5px;
-    border-left-width: 2px;
+    border-inline-start-width: 2px;
   }
   .programme small {
     font-size: 0.46rem;
@@ -1387,6 +1391,9 @@ select {
 }
 .source-type label {
   flex: 1;
+}
+.source-type label,
+.language-options label {
   display: flex;
   gap: 10px;
   align-items: center;
@@ -1399,12 +1406,14 @@ select {
   font-size: 0.74rem;
   cursor: pointer;
 }
-.source-type label.is-selected {
+.source-type label.is-selected,
+.language-options label.is-selected {
   border-color: #7ca8f4;
   background: #1b314e;
   color: #dbe7fa;
 }
-.source-form .source-type input {
+.source-form .source-type input,
+.modal .language-options input {
   appearance: auto;
   accent-color: #7ca8f4;
   display: inline-block;
@@ -1416,6 +1425,24 @@ select {
   border: 0;
   background: transparent;
   flex: none;
+}
+.language-options {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.language-options legend {
+  padding: 0 0 10px;
+  font-size: 0.86rem;
+  color: #a8bbd5;
+}
+.language-options small {
+  display: block;
+  margin-top: 3px;
+  color: #8ca2bf;
 }
 .code-field {
   display: flex;
@@ -1537,4 +1564,24 @@ input[type="range"]:focus-visible:focus-visible {
   .player-bottom {
     padding-bottom: 3vh;
   }
+}
+
+/* Right-to-left interface. Names keep their own direction (dir="auto"), so their alignment has to
+   follow the page explicitly: `start` would follow the name. */
+html[dir="rtl"] .channel-card,
+html[dir="rtl"] .country-card strong,
+html[dir="rtl"] .guide-channel,
+html[dir="rtl"] .programme,
+html[dir="rtl"] .programme-detail {
+  text-align: right;
+}
+html[dir="rtl"] .guide-channel {
+  border-radius: 0 7px 7px 0;
+}
+html[dir="rtl"] .directional {
+  transform: scaleX(-1);
+}
+/* Arabic letters are joined; spacing would tear them apart. */
+html[lang="ar"][dir="rtl"] body * {
+  letter-spacing: 0;
 }

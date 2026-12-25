@@ -6,6 +6,7 @@ What changes for people who use IPTV, the newest version first. A release takes 
 
 ### Added
 
+- IPTV speaks English, German, Turkish, Spanish, French and Arabic. It starts in the language of your device, and Settings lets you choose another one.
 - A package for every computer: Linux, macOS and Windows, each for Intel or AMD and for Arm.
 - SoluxHub installs and updates IPTV on macOS, Linux and Windows.
 - The Linux file contains WebKit and the GStreamer codecs, so it needs neither extra packages nor libfuse2.

@@ -7,12 +7,15 @@ import '@ionic/react/css/structure.css';
 import '@ionic/react/css/typography.css';
 import './styles/app.css';
 import App from './App';
+import { startLanguage } from './store/language';
 
 setupIonicReact({ mode: 'md', animated: false, rippleEffect: false });
 const root = document.getElementById('root');
 if (!root) throw new Error('IPTV root element is missing.');
-createRoot(root).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
+void startLanguage().finally(() =>
+  createRoot(root).render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  ),
 );

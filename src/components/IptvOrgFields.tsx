@@ -1,4 +1,6 @@
+import { useMemo } from 'react';
 import type { IptvOrgCatalog } from '../lib/contracts';
+import type { I18n } from '../lib/i18n/i18n';
 import {
   appendCode,
   codeList,
@@ -9,14 +11,36 @@ import {
   officialPlaylists,
   parseAliases,
 } from '../lib/iptv-org';
+import { useI18n } from '../store/language';
 
 interface Option {
   code: string;
   name: string;
 }
+/** The lists of iptv-org with the names the platform knows in the language of the interface. */
+function pickers(catalog: IptvOrgCatalog | null, { country, languageName, locale }: I18n) {
+  const byName = new Intl.Collator(locale);
+  const sorted = <T extends Option>(options: T[]) =>
+    options.sort((a, b) => byName.compare(a.name, b.name));
+  return {
+    countries: sorted(
+      (catalog?.countries ?? []).map(({ code, name, flag }) => {
+        const own = country(code);
+        return { code, flag, name: own === code ? name : own };
+      }),
+    ).map(({ code, flag, name }) => ({ code, name: `${flag} ${name}`.trim() })),
+    languages: sorted(
+      (catalog?.languages ?? []).map(({ code, name }) => ({
+        code,
+        name: languageName(code, name),
+      })),
+    ),
+  };
+}
 function CodeField({
   id,
   label,
+  add,
   hint,
   placeholder,
   value,
@@ -26,6 +50,8 @@ function CodeField({
 }: {
   id: string;
   label: string;
+  /** The name of the list that adds a code. */
+  add?: string;
   hint: string;
   placeholder: string;
   value: string;
@@ -33,6 +59,7 @@ function CodeField({
   disabled: boolean;
   onChange: (value: string) => void;
 }) {
+  const { t } = useI18n();
   const lookup = new Map(options.map((option) => [option.code.toLowerCase(), option.name]));
   const codes = codeList(value);
   return (
@@ -42,6 +69,7 @@ function CodeField({
         <input
           data-focus
           id={id}
+          dir="ltr"
           aria-label={label}
           value={value}
           onChange={(event) => onChange(event.target.value)}
@@ -54,14 +82,14 @@ function CodeField({
         {options.length > 0 && (
           <select
             data-focus
-            aria-label={`Add ${label.toLowerCase()}`}
+            aria-label={add}
             value=""
             disabled={disabled}
             onChange={(event) => {
               if (event.target.value) onChange(appendCode(value, event.target.value));
             }}
           >
-            <option value="">Add…</option>
+            <option value="">{t('org.pick')}</option>
             {options.map((option) => (
               <option key={option.code} value={option.code}>
                 {option.code} · {option.name}
@@ -119,23 +147,25 @@ export function IptvOrgFields({
   catalog: IptvOrgCatalog | null;
   catalogState: 'idle' | 'loading' | 'ready' | 'failed';
 }) {
+  const i18n = useI18n();
+  const { t } = i18n;
   const set = <K extends keyof IptvOrgFormValues>(key: K, value: IptvOrgFormValues[K]) =>
     onChange({ ...values, [key]: value });
-  const countries: Option[] =
-    catalog?.countries.map((c) => ({ code: c.code, name: `${c.flag} ${c.name}`.trim() })) ?? [];
+  const { countries, languages } = useMemo(() => pickers(catalog, i18n), [catalog, i18n]);
   const categories: Option[] = catalog?.categories.map((c) => ({ code: c.id, name: c.name })) ?? [];
-  const languages: Option[] = catalog?.languages ?? [];
   const regions: Option[] = catalog?.regions ?? [];
   const aliases = parseAliases(values.aliases) ?? {};
   const playlists = officialPlaylists(values).map((pick) => ({
     pick,
     path: officialPlaylistPath(pick.kind, pick.code, aliases),
   }));
+  const valid = playlists.flatMap(({ path }) => path ?? []);
+  const invalid = playlists.filter(({ path }) => path === null).map(({ pick }) => pick.code);
   const catalogueMode = values.method === 'catalogue';
   return (
     <>
       <label htmlFor="iptv-org-method">
-        Selection method
+        {t('org.method')}
         <select
           data-focus
           id="iptv-org-method"
@@ -144,31 +174,18 @@ export function IptvOrgFields({
           disabled={disabled}
           onChange={(event) => set('method', event.target.value as IptvOrgFormValues['method'])}
         >
-          <option value="playlist">Official playlists (country, category, language…)</option>
-          <option value="catalogue">Custom selection from the JSON datasets</option>
+          <option value="playlist">{t('org.methodPlaylist')}</option>
+          <option value="catalogue">{t('org.methodCatalogue')}</option>
         </select>
       </label>
-      <p className="field-help">
-        {catalogueMode
-          ? 'Downloads the public channel, feed, stream and geography datasets, then applies one deterministic policy: country mode, categories and languages combine with AND; values within a field with OR. Adult, blocklisted and closed channels and streams labelled Geo-blocked or Not 24/7 are excluded by default.'
-          : 'Fetches the prebuilt playlists published by iptv-org. Country playlists follow broadcast coverage, not channel origin. Several selections are merged into one source.'}
-      </p>
-      {catalogState === 'loading' && (
-        <p className="field-help">Loading the iptv-org country, category and language lists…</p>
-      )}
-      {catalogState === 'failed' && (
-        <p className="field-help">
-          The iptv-org lists could not be loaded; type codes directly (for example DE, news, deu).
-        </p>
-      )}
+      <p className="field-help">{t(catalogueMode ? 'org.catalogueHelp' : 'org.playlistHelp')}</p>
+      {catalogState === 'loading' && <p className="field-help">{t('org.listsLoading')}</p>}
+      {catalogState === 'failed' && <p className="field-help">{t('org.listsFailed')}</p>}
       <CodeField
         id="iptv-org-countries"
-        label="Countries"
-        hint={
-          catalogueMode
-            ? 'Required · two-letter codes, GB is accepted as UK'
-            : 'Optional · countries/{code}.m3u; GB maps to UK, INT and UNDEFINED are special'
-        }
+        label={t('nav.countries')}
+        add={t('org.countriesAdd')}
+        hint={t(catalogueMode ? 'org.countriesHintRequired' : 'org.countriesHint')}
         placeholder="DE, TR, US"
         value={values.countries}
         options={countries}
@@ -178,7 +195,7 @@ export function IptvOrgFields({
       {catalogueMode && (
         <>
           <label htmlFor="iptv-org-mode">
-            Country mode
+            {t('org.mode')}
             <select
               data-focus
               id="iptv-org-mode"
@@ -187,14 +204,14 @@ export function IptvOrgFields({
               disabled={disabled}
               onChange={(event) => set('mode', event.target.value as IptvOrgFormValues['mode'])}
             >
-              <option value="coverage-strict">Direct coverage (country, subdivision, city)</option>
-              <option value="coverage-with-regions">Coverage including regions (EU, EUR…)</option>
-              <option value="origin">Origin: channels from the selected countries</option>
+              <option value="coverage-strict">{t('org.modeStrict')}</option>
+              <option value="coverage-with-regions">{t('org.modeRegions')}</option>
+              <option value="origin">{t('org.modeOrigin')}</option>
             </select>
           </label>
           <Toggle
             name="org-international"
-            label="Include worldwide and international feeds (r/WW, r/INT)"
+            label={t('org.international')}
             checked={values.includeInternational}
             disabled={disabled}
             onChange={(value) => set('includeInternational', value)}
@@ -203,8 +220,9 @@ export function IptvOrgFields({
       )}
       <CodeField
         id="iptv-org-categories"
-        label="Categories"
-        hint={catalogueMode ? 'Optional · any of these' : 'Optional · categories/{id}.m3u'}
+        label={t('org.categories')}
+        add={t('org.categoriesAdd')}
+        hint={t(catalogueMode ? 'org.categoriesHintAny' : 'org.categoriesHint')}
         placeholder="news, sports"
         value={values.categories}
         options={categories}
@@ -213,12 +231,9 @@ export function IptvOrgFields({
       />
       <CodeField
         id="iptv-org-languages"
-        label="Languages"
-        hint={
-          catalogueMode
-            ? 'Optional · ISO 639-3 codes such as deu, tur, eng'
-            : 'Optional · languages/{code}.m3u with ISO 639-3 codes'
-        }
+        label={t('org.languages')}
+        add={t('org.languagesAdd')}
+        hint={t(catalogueMode ? 'org.languagesHintCodes' : 'org.languagesHint')}
         placeholder="deu, tur, eng"
         value={values.languages}
         options={languages}
@@ -229,8 +244,9 @@ export function IptvOrgFields({
         <>
           <CodeField
             id="iptv-org-regions"
-            label="Regions"
-            hint="Optional · regions/{code}.m3u"
+            label={t('org.regions')}
+            add={t('org.regionsAdd')}
+            hint={t('org.regionsHint')}
             placeholder="EUR, MENA"
             value={values.regions}
             options={regions}
@@ -239,8 +255,8 @@ export function IptvOrgFields({
           />
           <CodeField
             id="iptv-org-subdivisions"
-            label="Subdivisions"
-            hint="Optional · ISO 3166-2 codes such as DE-NW or GB-WLS, kept as published"
+            label={t('org.subdivisions')}
+            hint={t('org.subdivisionsHint')}
             placeholder="DE-NW"
             value={values.subdivisions}
             options={[]}
@@ -249,8 +265,8 @@ export function IptvOrgFields({
           />
           <CodeField
             id="iptv-org-cities"
-            label="Cities"
-            hint="Optional · city codes such as USNYC"
+            label={t('org.cities')}
+            hint={t('org.citiesHint')}
             placeholder="USNYC"
             value={values.cities}
             options={[]}
@@ -259,8 +275,8 @@ export function IptvOrgFields({
           />
           <CodeField
             id="iptv-org-sources"
-            label="Source playlists"
-            hint="Optional · upstream file names such as us_pluto"
+            label={t('org.files')}
+            hint={t('org.filesHint')}
             placeholder="us_pluto"
             value={values.sources}
             options={[]}
@@ -268,7 +284,7 @@ export function IptvOrgFields({
             onChange={(value) => set('sources', value)}
           />
           <label htmlFor="iptv-org-master">
-            Master playlist <span className="optional">Optional · one large playlist</span>
+            {t('org.master')} <span className="optional">{t('org.masterHint')}</span>
             <select
               data-focus
               id="iptv-org-master"
@@ -277,84 +293,80 @@ export function IptvOrgFields({
               disabled={disabled}
               onChange={(event) => set('master', event.target.value as IptvOrgFormValues['master'])}
             >
-              <option value="">None</option>
-              <option value="master">index.m3u · every channel</option>
-              <option value="index-country">index.country.m3u · grouped by country</option>
-              <option value="index-category">index.category.m3u · grouped by category</option>
-              <option value="index-language">index.language.m3u · grouped by language</option>
+              <option value="">{t('org.masterNone')}</option>
+              <option value="master">{t('org.masterAll')}</option>
+              <option value="index-country">{t('org.masterCountry')}</option>
+              <option value="index-category">{t('org.masterCategory')}</option>
+              <option value="index-language">{t('org.masterLanguage')}</option>
             </select>
           </label>
           <p className="field-help" aria-live="polite">
-            {playlists.length
-              ? `Playlists to import: ${playlists
-                  .map(({ pick, path }) => path ?? `invalid ${pick.kind} “${pick.code}”`)
-                  .join(' · ')}`
-              : 'Choose at least one country, category, language, region, subdivision, city, source or master playlist.'}
+            {valid.length > 0 && t('org.playlists', { list: valid.join(' · ') })}{' '}
+            {invalid.length > 0 && t('org.playlistsInvalid', { list: invalid.join(' · ') })}
+            {!playlists.length && t('org.noPlaylists')}
           </p>
         </>
       )}
       <div className="option-grid">
         <Toggle
           name="org-geo"
-          label="Exclude streams labelled Geo-blocked"
+          label={t('org.excludeGeo')}
           checked={values.excludeGeoBlockedLabel}
           disabled={disabled}
           onChange={(value) => set('excludeGeoBlockedLabel', value)}
         />
         <Toggle
           name="org-not247"
-          label="Exclude streams labelled Not 24/7"
+          label={t('org.excludeNot247')}
           checked={values.excludeNot247Label}
           disabled={disabled}
           onChange={(value) => set('excludeNot247Label', value)}
         />
       </div>
       <p className="field-help">
-        {catalogueMode
-          ? 'Labels come from the iptv-org stream records; a channel stays when another of its streams is unlabelled.'
-          : 'Official playlists carry these labels in the channel name, for example "[Not 24/7]"; matching entries are skipped at import.'}
+        {t(catalogueMode ? 'org.labelsCatalogue' : 'org.labelsPlaylist')}
       </p>
       {catalogueMode && (
         <>
           <div className="option-grid">
             <Toggle
               name="org-nsfw"
-              label="Exclude adult (NSFW) channels"
+              label={t('org.excludeAdult')}
               checked={values.excludeNsfw}
               disabled={disabled}
               onChange={(value) => set('excludeNsfw', value)}
             />
             <Toggle
               name="org-blocked"
-              label="Exclude blocklisted channels (DMCA, NSFW)"
+              label={t('org.excludeBlocked')}
               checked={values.excludeBlocked}
               disabled={disabled}
               onChange={(value) => set('excludeBlocked', value)}
             />
             <Toggle
               name="org-closed"
-              label="Exclude closed channels"
+              label={t('org.excludeClosed')}
               checked={values.excludeClosed}
               disabled={disabled}
               onChange={(value) => set('excludeClosed', value)}
             />
             <Toggle
               name="org-alternatives"
-              label="Keep every alternative stream as a variant"
+              label={t('org.alternatives')}
               checked={values.includeEveryAlternativeStream}
               disabled={disabled}
               onChange={(value) => set('includeEveryAlternativeStream', value)}
             />
             <Toggle
               name="org-vlc"
-              label="Pass referrer and user-agent playback hints"
+              label={t('org.hints')}
               checked={values.emitVlcHttpOptions}
               disabled={disabled}
               onChange={(value) => set('emitVlcHttpOptions', value)}
             />
           </div>
           <label htmlFor="iptv-org-group">
-            Group channels by
+            {t('org.group')}
             <select
               data-focus
               id="iptv-org-group"
@@ -365,13 +377,13 @@ export function IptvOrgFields({
                 set('groupBy', event.target.value as IptvOrgFormValues['groupBy'])
               }
             >
-              <option value="country-category">Country / Category</option>
-              <option value="country">Country</option>
-              <option value="category">Category</option>
+              <option value="country-category">{t('org.groupBoth')}</option>
+              <option value="country">{t('org.groupCountry')}</option>
+              <option value="category">{t('org.groupCategory')}</option>
             </select>
           </label>
           <label htmlFor="iptv-org-refresh">
-            Refresh metadata every <span className="optional">Hours · 1 to 168</span>
+            {t('org.hours')} <span className="optional">{t('org.hoursHint')}</span>
             <input
               data-focus
               id="iptv-org-refresh"
@@ -387,8 +399,9 @@ export function IptvOrgFields({
         </>
       )}
       <label htmlFor="iptv-org-aliases">
-        Country aliases <span className="optional">Optional · one GB=UK style line each</span>
+        {t('org.aliases')} <span className="optional">{t('org.aliasesHint')}</span>
         <textarea
+          dir="ltr"
           data-focus
           id="iptv-org-aliases"
           rows={2}
@@ -401,8 +414,10 @@ export function IptvOrgFields({
         />
       </label>
       <label htmlFor="iptv-org-api">
-        API base URL <span className="optional">Advanced · leave empty for {DEFAULT_API_BASE}</span>
+        {t('org.api')}{' '}
+        <span className="optional">{t('org.baseHint', { url: DEFAULT_API_BASE })}</span>
         <input
+          dir="ltr"
           data-focus
           id="iptv-org-api"
           type="url"
@@ -416,9 +431,10 @@ export function IptvOrgFields({
         />
       </label>
       <label htmlFor="iptv-org-playlists">
-        Playlist base URL{' '}
-        <span className="optional">Advanced · leave empty for {DEFAULT_PLAYLIST_BASE}</span>
+        {t('org.playlistBase')}{' '}
+        <span className="optional">{t('org.baseHint', { url: DEFAULT_PLAYLIST_BASE })}</span>
         <input
+          dir="ltr"
           data-focus
           id="iptv-org-playlists"
           type="url"

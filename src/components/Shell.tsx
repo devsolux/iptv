@@ -1,17 +1,19 @@
 import { IonContent, IonHeader, IonPage, IonTitle, IonToolbar } from '@ionic/react';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { NavLink, Outlet } from 'react-router';
 import { version } from '../../package.json';
-import { dpadScope } from '../hooks/useDpadScope';
+import { dpadScope, readingKey } from '../hooks/useDpadScope';
 import { isPreview } from '../lib/bridge';
+import { useI18n } from '../store/language';
 import { Icon } from './Icon';
+import { Settings } from './Settings';
 
 const links = [
-  { to: '/channels', text: 'Live TV', icon: 'channels' },
-  { to: '/guide', text: 'TV guide', icon: 'guide' },
-  { to: '/countries', text: 'Countries', icon: 'globe' },
-  { to: '/favorites', text: 'Favorites', icon: 'star' },
-  { to: '/sources', text: 'Sources', icon: 'sources' },
+  { to: '/channels', text: 'nav.channels', icon: 'channels' },
+  { to: '/guide', text: 'nav.guide', icon: 'guide' },
+  { to: '/countries', text: 'nav.countries', icon: 'globe' },
+  { to: '/favorites', text: 'nav.favorites', icon: 'star' },
+  { to: '/sources', text: 'nav.sources', icon: 'sources' },
 ] as const;
 export function focusNavigation() {
   const nav = document.getElementById('primary-navigation');
@@ -36,6 +38,8 @@ export function focusPageStart() {
   start.focus();
 }
 export function Shell() {
+  const { t } = useI18n();
+  const [settings, setSettings] = useState(false);
   useEffect(() => {
     focusNavigation();
   }, []);
@@ -52,7 +56,7 @@ export function Shell() {
           <div slot="end" className="header-actions">
             <span className="local-label">
               <span className="status-dot" />
-              Local library
+              {t('shell.local')}
             </span>
           </div>
         </IonToolbar>
@@ -60,12 +64,12 @@ export function Shell() {
       <IonContent scrollY={false} className="shell-content">
         <div className="app-layout">
           <aside className="sidebar">
-            <p className="nav-label">YOUR LIBRARY</p>
+            <p className="nav-label">{t('shell.library')}</p>
             <nav
               id="primary-navigation"
-              aria-label="Primary navigation"
+              aria-label={t('nav.label')}
               onKeyDown={(event) => {
-                if (event.key === 'ArrowRight') {
+                if (readingKey(event) === 'ArrowRight') {
                   event.preventDefault();
                   focusPageStart();
                 } else dpadScope(event);
@@ -79,35 +83,43 @@ export function Shell() {
                   className={({ isActive }) => `nav-item${isActive ? ' active' : ''}`}
                 >
                   <Icon name={link.icon} />
-                  <span>{link.text}</span>
+                  <span>{t(link.text)}</span>
                 </NavLink>
               ))}
+              <button
+                type="button"
+                data-focus
+                className="nav-item"
+                aria-haspopup="dialog"
+                onClick={() => setSettings(true)}
+              >
+                <Icon name="settings" />
+                <span>{t('nav.settings')}</span>
+              </button>
             </nav>
             <div className="sidebar-note">
-              <span className="eyebrow">MADE FOR YOUR SCREEN</span>
+              <span className="eyebrow">{t('shell.tagline')}</span>
               <p>
-                Your channels.
+                {t('shell.yourChannels')}
                 <br />
-                Your guide.
+                {t('shell.yourGuide')}
               </p>
               <small>
-                Arrow keys to explore.
+                {t('shell.explore')}
                 <br />
-                Enter to watch.
+                {t('shell.watch')}
               </small>
             </div>
           </aside>
           <main className="workspace" id="workspace">
             {isPreview && (
-              <div className="preview-banner">
-                Development preview · 50,000 synthetic channels · Native imports and playback are
-                disabled.
-              </div>
+              <div className="preview-banner">{t('shell.preview', { channels: 50_000 })}</div>
             )}
             <Outlet />
           </main>
         </div>
       </IonContent>
+      {settings && <Settings onClose={() => setSettings(false)} />}
     </IonPage>
   );
 }

@@ -1,9 +1,14 @@
+#[cfg(target_os = "macos")]
+mod menu;
 use iptv_core::{
     Core,
     error::{Error, PublicError},
     models::*,
 };
-use std::sync::{Arc, Mutex};
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex},
+};
 use tauri::{Emitter, Manager, State};
 use tokio::sync::Semaphore;
 
@@ -46,6 +51,36 @@ fn app_status() -> AppStatus {
         identifier: "com.devsolux.iptv",
         native_player: cfg!(target_os = "android"),
     }
+}
+/// The preferred languages of the system, the most important one first. WebKit tells a page only the
+/// first one. Android's WebView knows the whole list, so it is empty there.
+#[tauri::command]
+fn system_languages() -> Vec<String> {
+    #[cfg(not(target_os = "android"))]
+    return sys_locale::get_locales().take(16).collect();
+    #[cfg(target_os = "android")]
+    return Vec::new();
+}
+#[tauri::command]
+async fn get_language(state: State<'_, AppState>) -> Reply<Option<String>> {
+    worker(&state, |c| c.database.language()).await
+}
+#[tauri::command]
+async fn set_language(state: State<'_, AppState>, language: Option<String>) -> Reply<()> {
+    worker(&state, move |c| {
+        c.database.set_language(language.as_deref())
+    })
+    .await
+}
+/// Gives the menu bar of macOS, which Tauri builds in English, the language of the interface.
+/// `labels` maps the English labels; other platforms have no menu.
+#[tauri::command]
+fn set_menu_labels(app: tauri::AppHandle, labels: HashMap<String, String>) -> Reply<()> {
+    #[cfg(target_os = "macos")]
+    menu::translate(&app, &labels).map_err(|_| Error::Storage.public())?;
+    #[cfg(not(target_os = "macos"))]
+    let _ = (app, labels);
+    Ok(())
 }
 #[tauri::command]
 async fn list_sources(state: State<'_, AppState>) -> Reply<Vec<Source>> {
@@ -175,7 +210,12 @@ async fn play_native(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
     session_id: String,
+    language: String,
+    texts: tauri_plugin_iptv_player::PlayerTexts,
 ) -> Reply<()> {
+    if !iptv_core::db::valid_language(&language) {
+        return Err(Error::Invalid("Invalid identifier.").public());
+    }
     let playback = state
         .playback
         .lock()
@@ -192,6 +232,8 @@ async fn play_native(
                 url: playback.url,
                 title: playback.title,
                 kind: playback.kind,
+                language,
+                texts,
             },
         )
     })
@@ -273,6 +315,10 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             app_status,
+            system_languages,
+            get_language,
+            set_language,
+            set_menu_labels,
             list_sources,
             save_source,
             remove_source,

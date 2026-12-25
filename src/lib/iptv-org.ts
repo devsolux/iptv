@@ -5,6 +5,7 @@ import type {
   IptvOrgMethod,
   IptvOrgPlaylistKind,
 } from './contracts';
+import type { MessageKey, Text } from './i18n/catalog.ts';
 
 export const DEFAULT_API_BASE = 'https://iptv-org.github.io/api';
 export const DEFAULT_PLAYLIST_BASE = 'https://iptv-org.github.io/iptv';
@@ -175,48 +176,53 @@ export function officialPlaylists(
 }
 
 export type IptvOrgBuild =
-  { ok: true; config: IptvOrgConfig; playlistBase: string } | { ok: false; error: string };
+  { ok: true; config: IptvOrgConfig; playlistBase: string } | { ok: false; error: Text };
+
+const INVALID_CODE: Partial<Record<IptvOrgPlaylistKind, MessageKey>> = {
+  country: 'org.errorCountryCode',
+  category: 'org.errorCategoryId',
+  language: 'org.errorLanguageCode',
+  region: 'org.errorRegionCode',
+  subdivision: 'org.errorSubdivisionCode',
+  city: 'org.errorCityCode',
+};
+const refuse = (key: MessageKey, code?: string): IptvOrgBuild => ({
+  ok: false,
+  error: code === undefined ? { key } : { key, params: { code } },
+});
 
 /** Validates the form and produces the IPC contract. Rust re-validates every field. */
 export function buildIptvOrgConfig(values: IptvOrgFormValues): IptvOrgBuild {
   const aliases = parseAliases(values.aliases);
-  if (!aliases) return { ok: false, error: 'Country aliases use one GB=UK style line each.' };
+  if (!aliases) return refuse('org.errorAliases');
   const hours = Number(values.refreshHours.trim());
-  if (!Number.isInteger(hours) || hours < 1 || hours > 168)
-    return { ok: false, error: 'Refresh iptv-org metadata between every 1 and 168 hours.' };
+  if (!Number.isInteger(hours) || hours < 1 || hours > 168) return refuse('validation.hours');
   const apiBase = values.apiBase.trim();
   const playlistBase = values.playlistBase.trim();
   for (const base of [apiBase, playlistBase])
-    if (base && !BASE.test(base))
-      return { ok: false, error: 'iptv-org base URLs must be plain HTTPS addresses.' };
+    if (base && !BASE.test(base)) return refuse('org.errorBase');
   const playlists = values.method === 'playlist' ? officialPlaylists(values) : [];
   const countries =
     values.method === 'catalogue'
       ? codeList(values.countries).map((code) => code.toUpperCase())
       : [];
   if (values.method === 'playlist') {
-    if (!playlists.length)
-      return { ok: false, error: 'Select at least one official iptv-org playlist.' };
-    if (playlists.length > 32)
-      return { ok: false, error: 'Select at most 32 official playlists per source.' };
+    if (!playlists.length) return refuse('org.errorNoPlaylist');
+    if (playlists.length > 32) return refuse('org.errorTooMany');
     for (const pick of playlists)
       if (officialPlaylistPath(pick.kind, pick.code, aliases) === null)
-        return { ok: false, error: `“${pick.code}” is not a valid ${pick.kind} identifier.` };
+        return refuse(INVALID_CODE[pick.kind] ?? 'org.errorFileName', pick.code);
   } else {
-    if (!countries.length)
-      return { ok: false, error: 'Select at least one country for a catalogue selection.' };
+    if (!countries.length) return refuse('org.errorNoCountry');
     for (const code of countries)
-      if (!COUNTRY.test(code))
-        return { ok: false, error: `“${code}” is not a two-letter country code.` };
+      if (!COUNTRY.test(code)) return refuse('org.errorCountryCode', code);
   }
   const categories = codeList(values.categories).map((id) => id.toLowerCase());
   const languages = codeList(values.languages).map((id) => id.toLowerCase());
   if (values.method === 'catalogue') {
-    for (const id of categories)
-      if (!CATEGORY.test(id)) return { ok: false, error: `“${id}” is not a category ID.` };
+    for (const id of categories) if (!CATEGORY.test(id)) return refuse('org.errorCategoryId', id);
     for (const code of languages)
-      if (!LANGUAGE.test(code))
-        return { ok: false, error: `“${code}” is not a three-letter language code.` };
+      if (!LANGUAGE.test(code)) return refuse('org.errorLanguageCode', code);
   }
   const groupBy: IptvOrgGroupBy[] =
     values.groupBy === 'country-category' ? ['country', 'category'] : [values.groupBy];

@@ -1,23 +1,20 @@
 /** Player failure messages and recovery rules shared by the desktop engines. */
+import type { Text } from './i18n/catalog.ts';
 
-export const CODEC =
-  'This device cannot decode this stream (unsupported codec or container). Try another stream variant or channel.';
-export const FORMAT =
-  'This stream format is not supported by this device’s player. Try another stream variant or channel.';
-export const LOST =
-  'The stream connection was lost or refused. Retry, or try another stream variant.';
-export const POLICY =
-  'A stream address was blocked by this source’s network policy. Check the source’s HTTP and certificate settings.';
-export const PROTECTED =
-  'This stream is protected (DRM) and cannot be played here. Try another stream variant or channel.';
-export const TOO_LARGE = 'This stream’s playlist exceeds the player’s size limit.';
+export const CODEC: Text = { key: 'playback.codec' };
+export const FORMAT: Text = { key: 'playback.format' };
+export const LOST: Text = { key: 'playback.lost' };
+export const POLICY: Text = { key: 'playback.policy' };
+export const PROTECTED: Text = { key: 'playback.protected' };
+export const STOPPED: Text = { key: 'playback.stopped' };
+export const TOO_LARGE: Text = { key: 'playback.tooLarge' };
 
 /**
  * Message for a failed relay request, keyed by its HTTP status. The relay answers 415 for
  * manifests it cannot rewrite (DRM, variables), 403 for addresses the source policy rejects
  * and 413 for oversized playlists; anything else is the upstream host or the connection.
  */
-export function relayFailure(status: number): string {
+export function relayFailure(status: number): Text {
   switch (status) {
     case 403:
       return POLICY;
@@ -58,7 +55,7 @@ export function dashErrorCode(event: unknown): number | null {
  * Message for a dash.js ERROR event, or `null` when the event is not fatal. dash.js reports
  * clock synchronisation and subtitle problems through the same event as fatal failures.
  */
-export function dashFailure(code: number | null): string | null {
+export function dashFailure(code: number | null): Text | null {
   if (code === null) return FORMAT;
   if (DASH_IGNORED.has(code)) return null;
   if (DASH_NETWORK.has(code)) return LOST;
@@ -69,7 +66,7 @@ export function dashFailure(code: number | null): string | null {
 }
 
 /** Message for an HTMLMediaElement error code. */
-export function mediaFailure(code: number | undefined): string {
+export function mediaFailure(code: number | undefined): Text {
   switch (code) {
     case 2:
       return LOST;
@@ -78,7 +75,7 @@ export function mediaFailure(code: number | undefined): string {
     case 4:
       return FORMAT;
     default:
-      return 'Playback stopped unexpectedly. Retry, or try another stream variant.';
+      return STOPPED;
   }
 }
 

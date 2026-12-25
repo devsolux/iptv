@@ -12,7 +12,7 @@ routing and D-pad focus. Media bytes never cross JSON IPC; the UI only receives 
 
 | Path | Responsibility |
 | --- | --- |
-| `src/` | React UI: `pages/`, `components/`, `hooks/` (focus, paging, player with hls.js / dash.js / mpegts.js engines), `lib/` (bridge, contracts, pager, `playback.ts` failure messages and reconnection budget, iptv-org forms, preview data), `store/` (Zustand UI state) |
+| `src/` | React UI: `pages/`, `components/`, `hooks/` (focus, paging, player with hls.js / dash.js / mpegts.js engines), `lib/` (bridge, contracts, pager, `playback.ts` failure messages and reconnection budget, iptv-org forms, preview data), `lib/i18n/` (language rule and the six message catalogs), `store/` (Zustand UI state) |
 | `src-tauri/src/lib.rs` | Tauri commands, app state, lifecycle |
 | `src-tauri/crates/iptv-core/` | M3U/XMLTV parsers, SQLite generations (`db.rs`), sealed key store (`vault.rs`), network policy (`network.rs`), loopback relay (`relay.rs`) and HLS/DASH rewriting (`manifest.rs`), artwork cache (`logos.rs`), iptv-org integration (`iptv_org.rs`) |
 | `src-tauri/plugins/player/` | Android Media3 player plugin (Kotlin) |
@@ -230,6 +230,14 @@ upgrade workflow and how to verify and record it. Every change keeps these rules
 21. **WebView floor.** Keep the frontend within Chromium 84: no `:has()`, `inset`, `backdrop-filter`
     or `Array.prototype.at` in own code, and keep `build.target` in `vite.config.ts` at
     `chrome84`/`safari14`. See `docs/COMPATIBILITY.md` before using a newer platform feature.
+
+22. **Languages.** Every text the application shows is a key in `src/lib/i18n/en.ts` with a translation
+    in all five other catalogs; `tests/unit/i18n.test.ts` fails for a missing or unused key, other
+    placeholders or plural forms, and a wrong form of address (German du, Turkish sen, Spanish tú,
+    French vous). Never assemble a sentence in code. A new `Error::Invalid` or `#[error]` text of the
+    core also goes into `native.ts` and the catalogs. Only `resolveLanguage` decides the language, and
+    a detected language is never saved. Layout uses logical properties that Chromium 84 knows
+    (`margin-inline-start`, not `margin-inline`), and Left/Right handlers read `readingKey(event)`.
 
 ## Testing notes
 

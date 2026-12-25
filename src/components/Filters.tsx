@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
-import { dpadScope } from '../hooks/useDpadScope';
+import { dpadScope, readingKey } from '../hooks/useDpadScope';
 import { api, errorMessage } from '../lib/bridge';
 import type { Source } from '../lib/contracts';
+import type { Text } from '../lib/i18n/catalog';
+import { useI18n } from '../store/language';
 import { useUiStore } from '../store/ui';
-import { countryName } from './Flag';
 import { Icon } from './Icon';
 export function Filters({ onEnterContent }: { onEnterContent: () => void }) {
+  const { t, text, country: countryName } = useI18n();
   const search = useUiStore((s) => s.search);
   const sourceId = useUiStore((s) => s.sourceId);
   const group = useUiStore((s) => s.group);
@@ -13,7 +15,7 @@ export function Filters({ onEnterContent }: { onEnterContent: () => void }) {
   const epoch = useUiStore((s) => s.catalogueEpoch);
   const [sources, setSources] = useState<Source[]>([]);
   const [groups, setGroups] = useState<string[]>([]);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<Text | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: epoch is a refresh trigger, not a value the effect reads.
   useEffect(() => {
     let active = true;
@@ -22,7 +24,7 @@ export function Filters({ onEnterContent }: { onEnterContent: () => void }) {
         if (active) {
           setSources(sources);
           setGroups(groups);
-          setError('');
+          setError(null);
         }
       })
       .catch((error: unknown) => {
@@ -35,7 +37,7 @@ export function Filters({ onEnterContent }: { onEnterContent: () => void }) {
   return (
     <section
       className="filter-panel"
-      aria-label="Channel filters"
+      aria-label={t('filters.label')}
       onKeyDown={(event) => {
         if (event.key === 'Enter' && event.target instanceof HTMLInputElement) {
           event.preventDefault();
@@ -45,7 +47,7 @@ export function Filters({ onEnterContent }: { onEnterContent: () => void }) {
         dpadScope(event);
         if (
           !event.defaultPrevented &&
-          event.key === 'ArrowRight' &&
+          readingKey(event) === 'ArrowRight' &&
           !(event.target instanceof HTMLInputElement)
         ) {
           event.preventDefault();
@@ -64,13 +66,13 @@ export function Filters({ onEnterContent }: { onEnterContent: () => void }) {
       <div className="filters">
         <label className="search-field">
           <Icon name="search" />
-          <span className="sr-only">Search channels</span>
+          <span className="sr-only">{t('filters.search')}</span>
           <input
             id="page-focus-start"
             data-focus
             type="search"
             maxLength={256}
-            placeholder="Search your channels"
+            placeholder={t('filters.searchPlaceholder')}
             value={search}
             onChange={(e) => useUiStore.getState().setSearch(e.target.value)}
             autoComplete="off"
@@ -78,14 +80,14 @@ export function Filters({ onEnterContent }: { onEnterContent: () => void }) {
           />
         </label>
         <label className="select-field">
-          <span>Source</span>
+          <span>{t('filters.source')}</span>
           <select
             data-focus
-            aria-label="Source"
+            aria-label={t('filters.source')}
             value={sourceId ?? ''}
             onChange={(e) => useUiStore.getState().setSource(e.target.value || null)}
           >
-            <option value="">All sources</option>
+            <option value="">{t('filters.allSources')}</option>
             {sources.map((source) => (
               <option key={source.id} value={source.id}>
                 {source.name}
@@ -94,14 +96,14 @@ export function Filters({ onEnterContent }: { onEnterContent: () => void }) {
           </select>
         </label>
         <label className="select-field">
-          <span>Group</span>
+          <span>{t('filters.group')}</span>
           <select
             data-focus
-            aria-label="Group"
+            aria-label={t('filters.group')}
             value={group ?? ''}
             onChange={(e) => useUiStore.getState().setGroup(e.target.value || null)}
           >
-            <option value="">All groups</option>
+            <option value="">{t('filters.allGroups')}</option>
             {groups.map((name) => (
               <option key={name} value={name}>
                 {name}
@@ -122,7 +124,7 @@ export function Filters({ onEnterContent }: { onEnterContent: () => void }) {
       </div>
       {error && (
         <p className="inline-error" role="alert">
-          {error}
+          {text(error)}
         </p>
       )}
     </section>

@@ -5,19 +5,24 @@ import { Loading } from '../components/Feedback';
 import { Icon } from '../components/Icon';
 import { dpadScope } from '../hooks/useDpadScope';
 import { usePlayer } from '../hooks/usePlayer';
+import type { Text } from '../lib/i18n/catalog';
+import { useI18n } from '../store/language';
 
 const IDLE_MS = 3200;
 const RETURN_TARGETS = ['/channels', '/guide', '/favorites', '/countries'];
-const pad = (value: number) => String(value).padStart(2, '0');
-function clock(seconds: number): string {
-  const total = Math.max(0, Math.floor(seconds));
-  const hours = Math.floor(total / 3600);
-  const minutes = Math.floor((total % 3600) / 60);
-  const rest = total % 60;
-  return hours ? `${hours}:${pad(minutes)}:${pad(rest)}` : `${minutes}:${pad(rest)}`;
-}
 
 export default function PlayerPage() {
+  const { t, text, number, dir } = useI18n();
+  function clock(seconds: number): string {
+    const pad = (value: number) => number(value, { minimumIntegerDigits: 2 });
+    const total = Math.max(0, Math.floor(seconds));
+    const hours = Math.floor(total / 3600);
+    const minutes = Math.floor((total % 3600) / 60);
+    const rest = total % 60;
+    return hours
+      ? `${number(hours)}:${pad(minutes)}:${pad(rest)}`
+      : `${number(minutes)}:${pad(rest)}`;
+  }
   const { channelId = '' } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
@@ -25,7 +30,7 @@ export default function PlayerPage() {
   const surface = useRef<HTMLElement>(null);
   const [variant, setVariant] = useState(0);
   const tried = useRef(new Set<number>([0]));
-  const [notice, setNotice] = useState('');
+  const [notice, setNotice] = useState<Text | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
   const [idle, setIdle] = useState(false);
   const idleTimer = useRef<number | null>(null);
@@ -49,17 +54,20 @@ export default function PlayerPage() {
     );
     if (next === undefined) return;
     tried.current.add(next);
-    setNotice(`Stream ${variant + 1} did not start. Trying stream ${next + 1} of ${variants}…`);
+    setNotice({
+      key: 'player.nextVariant',
+      params: { from: variant + 1, to: next + 1, total: variants },
+    });
     setVariant(next);
   }, [player.phase, player.startFailed, variants, variant]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: channelId is the reset trigger for the fallback state.
   useEffect(() => {
     tried.current = new Set([0]);
     setVariant(0);
-    setNotice('');
+    setNotice(null);
   }, [channelId]);
   useEffect(() => {
-    if (player.phase === 'playing') setNotice('');
+    if (player.phase === 'playing') setNotice(null);
   }, [player.phase]);
 
   const wake = useCallback(() => {
@@ -90,14 +98,14 @@ export default function PlayerPage() {
   const dvr = player.live && dvrWindow > 60;
   const vod = !player.live && position.duration > 0;
   const behind = player.live && position.seekableEnd - position.current > 12;
-  const title = player.session?.title ?? 'Opening channel';
+  const title = player.session?.title ?? t('player.openingChannel');
 
   async function toggleFullscreen() {
     try {
       if (document.fullscreenElement) await document.exitFullscreen();
       else await surface.current?.requestFullscreen();
     } catch {
-      setNotice('Fullscreen is unavailable in this WebView.');
+      setNotice({ key: 'player.noFullscreen' });
     }
   }
   function focusControls() {
@@ -162,7 +170,7 @@ export default function PlayerPage() {
       <section
         ref={surface}
         className={`player-page${fullscreen ? ' is-fullscreen' : ''}${chromeHidden ? ' is-idle' : ''}`}
-        aria-label="Player"
+        aria-label={t('player.label')}
         onKeyDown={keyDown}
         onMouseMove={wake}
         onPointerDown={wake}
@@ -173,7 +181,7 @@ export default function PlayerPage() {
             ref={video}
             playsInline
             preload="metadata"
-            aria-label={player.session?.title ?? 'IPTV video player'}
+            aria-label={player.session?.title ?? t('player.video')}
             onClick={player.toggle}
             onDoubleClick={() => void toggleFullscreen()}
           />
@@ -182,12 +190,10 @@ export default function PlayerPage() {
               <Loading
                 label={
                   player.session?.native
-                    ? 'Playing in the native player…'
+                    ? t('player.native')
                     : player.message
-                      ? player.message
-                      : player.phase === 'opening'
-                        ? 'Opening a secure playback session…'
-                        : 'Buffering…'
+                      ? text(player.message)
+                      : t(player.phase === 'opening' ? 'player.preparing' : 'player.buffering')
                 }
               />
             </div>
@@ -195,7 +201,7 @@ export default function PlayerPage() {
           {(player.phase === 'error' || player.phase === 'gesture') && (
             <div className="player-overlay">
               <div className="player-message" role="alert">
-                <p>{player.message}</p>
+                {player.message && <p>{text(player.message)}</p>}
                 <div className="player-message-actions">
                   <button
                     type="button"
@@ -203,7 +209,7 @@ export default function PlayerPage() {
                     className="button primary"
                     onClick={player.phase === 'gesture' ? player.toggle : player.retry}
                   >
-                    {player.phase === 'gesture' ? 'Play channel' : 'Retry channel'}
+                    {t(player.phase === 'gesture' ? 'player.start' : 'player.retry')}
                   </button>
                   {player.phase === 'error' && variants > 1 && (
                     <button
@@ -216,11 +222,11 @@ export default function PlayerPage() {
                         setVariant(next);
                       }}
                     >
-                      Try stream {((variant + 1) % variants) + 1}
+                      {t('player.tryVariant', { number: ((variant + 1) % variants) + 1 })}
                     </button>
                   )}
                   <button type="button" data-focus className="button secondary" onClick={back}>
-                    Back to channels
+                    {t('player.backToChannels')}
                   </button>
                 </div>
               </div>
@@ -228,22 +234,24 @@ export default function PlayerPage() {
           )}
           {notice && (
             <div className="player-notice" role="status">
-              {notice}
+              {text(notice)}
             </div>
           )}
           <header className="player-chrome player-top">
             <button type="button" data-focus className="control-button" onClick={back}>
               <Icon name="back" size={20} />
-              Back
+              {t('player.back')}
             </button>
             <div className="player-title">
-              <span className="eyebrow">{player.live ? 'LIVE TV' : 'NOW WATCHING'}</span>
-              <h1>{title}</h1>
+              <span className="eyebrow">
+                {t(player.live ? 'player.liveTv' : 'player.watching')}
+              </span>
+              <h1 dir="auto">{title}</h1>
             </div>
             {player.live && (
               <span className="live-badge">
                 <span />
-                LIVE
+                {t('player.live')}
               </span>
             )}
           </header>
@@ -251,14 +259,16 @@ export default function PlayerPage() {
             <footer
               className="player-chrome player-bottom"
               role="toolbar"
-              aria-label="Playback controls"
+              aria-label={t('player.controls')}
+              // Time and transport controls run from left to right in every language.
+              dir="ltr"
             >
               {(dvr || vod) && (
                 <input
                   data-focus
                   className="timeline"
                   type="range"
-                  aria-label="Position"
+                  aria-label={t('player.position')}
                   min={0}
                   max={Math.max(1, vod ? position.duration : dvrWindow)}
                   step={1}
@@ -281,8 +291,8 @@ export default function PlayerPage() {
                     id="player-focus"
                     data-focus
                     className="control-button primary"
-                    aria-label={paused ? 'Play' : 'Pause'}
-                    title={paused ? 'Play' : 'Pause'}
+                    aria-label={t(paused ? 'player.play' : 'player.pause')}
+                    title={t(paused ? 'player.play' : 'player.pause')}
                     onClick={player.toggle}
                     disabled={!player.session || player.phase === 'error'}
                   >
@@ -292,8 +302,8 @@ export default function PlayerPage() {
                     type="button"
                     data-focus
                     className="control-button"
-                    aria-label="Back 10 seconds"
-                    title="Back 10 seconds"
+                    aria-label={t('player.rewind')}
+                    title={t('player.rewind')}
                     onClick={() => player.seek(-10)}
                     disabled={!player.session}
                   >
@@ -303,8 +313,8 @@ export default function PlayerPage() {
                     type="button"
                     data-focus
                     className="control-button"
-                    aria-label="Forward 10 seconds"
-                    title="Forward 10 seconds"
+                    aria-label={t('player.forward')}
+                    title={t('player.forward')}
                     onClick={() => player.seek(10)}
                     disabled={!player.session}
                   >
@@ -318,15 +328,15 @@ export default function PlayerPage() {
                       onClick={player.liveEdge}
                     >
                       <Icon name="live" size={18} />
-                      Go live
+                      {t('player.goLive')}
                     </button>
                   )}
                   <button
                     type="button"
                     data-focus
                     className="control-button"
-                    aria-label={player.muted ? 'Unmute' : 'Mute'}
-                    title={player.muted ? 'Unmute' : 'Mute'}
+                    aria-label={t(player.muted ? 'player.unmute' : 'player.mute')}
+                    title={t(player.muted ? 'player.unmute' : 'player.mute')}
                     onClick={player.mute}
                   >
                     <Icon name={player.muted ? 'volumeOff' : 'volume'} size={20} />
@@ -335,7 +345,7 @@ export default function PlayerPage() {
                     data-focus
                     className="volume"
                     type="range"
-                    aria-label="Volume"
+                    aria-label={t('player.volume')}
                     min={0}
                     max={1}
                     step={0.05}
@@ -343,22 +353,28 @@ export default function PlayerPage() {
                     onChange={(event) => player.setVolume(Number(event.target.value))}
                   />
                 </div>
-                <div className="control-time" aria-live="off">
+                <div className="control-time" aria-live="off" dir={vod ? undefined : dir}>
                   {vod
-                    ? `${clock(position.current)} / ${clock(position.duration)}`
+                    ? t('player.time', {
+                        current: clock(position.current),
+                        total: clock(position.duration),
+                      })
                     : player.live
                       ? behind
-                        ? `${clock(position.seekableEnd - position.current)} behind live`
-                        : 'Live'
+                        ? t('player.behind', {
+                            time: clock(position.seekableEnd - position.current),
+                          })
+                        : t('player.atLive')
                       : ''}
                 </div>
                 <div className="control-group">
                   {variants > 1 && (
                     <label className="control-select">
-                      Stream
+                      {t('player.stream')}
                       <select
                         data-focus
-                        aria-label="Stream variant"
+                        dir={dir}
+                        aria-label={t('player.variant')}
                         value={variant}
                         onChange={(event) => {
                           const next = Number(event.target.value);
@@ -368,7 +384,7 @@ export default function PlayerPage() {
                       >
                         {Array.from({ length: variants }, (_, index) => index).map((option) => (
                           <option key={option} value={option}>
-                            {option + 1} of {variants}
+                            {t('player.variantOption', { number: option + 1, total: variants })}
                           </option>
                         ))}
                       </select>
@@ -376,16 +392,17 @@ export default function PlayerPage() {
                   )}
                   {player.audio.length > 1 && (
                     <label className="control-select">
-                      Audio
+                      {t('player.audio')}
                       <select
                         data-focus
-                        aria-label="Audio track"
+                        dir={dir}
+                        aria-label={t('player.audioTrack')}
                         value={player.selectedAudio}
                         onChange={(event) => player.chooseAudio(Number(event.target.value))}
                       >
                         {player.audio.map((track) => (
                           <option key={track.index} value={track.index}>
-                            {track.label}
+                            {track.label ?? t('player.audioNumber', { number: track.index + 1 })}
                           </option>
                         ))}
                       </select>
@@ -393,17 +410,19 @@ export default function PlayerPage() {
                   )}
                   {player.subtitles.length > 0 && (
                     <label className="control-select">
-                      Subtitles
+                      {t('player.subtitles')}
                       <select
                         data-focus
-                        aria-label="Subtitles"
+                        dir={dir}
+                        aria-label={t('player.subtitles')}
                         value={player.selectedSubtitle}
                         onChange={(event) => player.chooseSubtitle(Number(event.target.value))}
                       >
-                        <option value={-1}>Off</option>
+                        <option value={-1}>{t('player.subtitlesOff')}</option>
                         {player.subtitles.map((track) => (
                           <option key={track.index} value={track.index}>
-                            {track.label}
+                            {track.label ??
+                              t('player.subtitlesNumber', { number: track.index + 1 })}
                           </option>
                         ))}
                       </select>
@@ -413,8 +432,8 @@ export default function PlayerPage() {
                     type="button"
                     data-focus
                     className="control-button"
-                    aria-label={fullscreen ? 'Exit fullscreen' : 'Fullscreen'}
-                    title={fullscreen ? 'Exit fullscreen' : 'Fullscreen'}
+                    aria-label={t(fullscreen ? 'player.exitFullscreen' : 'player.fullscreen')}
+                    title={t(fullscreen ? 'player.exitFullscreen' : 'player.fullscreen')}
                     onClick={() => void toggleFullscreen()}
                   >
                     <Icon name={fullscreen ? 'fullscreenExit' : 'fullscreen'} size={20} />
