@@ -329,6 +329,10 @@ function setVersion(next = '') {
     const changed = content.replace(pattern, (line) => line.replace(version, next));
     writeFileSync(join(root, file), changed);
   }
+  // Android accepts only a higher number, so this one counts on its own and never goes back.
+  const config = 'src-tauri/tauri.conf.json';
+  const raise = (_, name, code) => `${name}${Number(code) + 1}`;
+  writeFileSync(join(root, config), text(config).replace(/("versionCode": )(\d+)/, raise));
   run('npm', ['version', next, '--no-git-tag-version', '--allow-same-version', '--ignore-scripts']);
   run('cargo', ['update', '--manifest-path', 'src-tauri/Cargo.toml', '--workspace', '--offline']);
   run('uv', ['lock']);

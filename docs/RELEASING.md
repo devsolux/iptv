@@ -17,7 +17,7 @@ GitHub Actions builds, signs and publishes a release from a tag `v1.2.3`. Everyt
 | Additional files | None |
 | Signing secrets | GitHub environment `signing` |
 | Registries and servers | None |
-| Mobile | Android is built with Android Studio or `make build-android` and published by hand. GitHub does not build it |
+| Mobile | Android is built with Android Studio or `make build-android` and published by hand. GitHub does not build it. `versionCode` in `src-tauri/tauri.conf.json` is a number of its own, because Android and its stores accept only a higher one. `make version` raises it by one, and it never goes back |
 
 ## Make a release
 

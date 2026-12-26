@@ -334,6 +334,21 @@ class Prepare(Copy):
 
 
 @unittest.skipUnless(NODE and shutil.which('git'), 'Node.js and Git are required')
+class SetVersion(Copy):
+    def test_the_number_for_android_only_goes_up(self):
+        for name in ('npm', 'cargo', 'uv'):
+            self.stand_in(name)
+        path = self.root / 'src-tauri/tauri.conf.json'
+        before = json.loads(path.read_text())
+        # The check at its end needs the whole project and real lockfiles.
+        self.refuses(self.release('set-version', '0.0.1'), 'failed')
+        after = json.loads(path.read_text())
+        self.assertEqual(after['version'], '0.0.1')
+        code = before['bundle']['android']['versionCode'] + 1
+        self.assertEqual(after['bundle']['android']['versionCode'], code)
+
+
+@unittest.skipUnless(NODE and shutil.which('git'), 'Node.js and Git are required')
 class ReleaseTag(Copy):
     """make release-check runs "ready" first and "passed" last."""
 

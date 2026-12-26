@@ -134,6 +134,9 @@ export function verifySource() {
   if (pkg.name !== 'iptv' || !pkg.private) fail('Unexpected npm project identity.');
   if (config.productName !== 'IPTV' || config.identifier !== 'com.devsolux.iptv')
     fail('Unexpected native application identity.');
+  // Packages with 1001001 are published. Without a number, Tauri would take a lower one from 1.0.0.
+  if (!(config.bundle.android.versionCode > 1_001_001))
+    fail('The Android versionCode must stay above 1001001.');
   verifyVersions();
   const forbidden =
     /capacitor|cordova|redux|workbox|vite-plugin-pwa|react-router-dom|@ionic\/react-router|video\.js/;

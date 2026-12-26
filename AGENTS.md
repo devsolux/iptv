@@ -26,6 +26,7 @@ routing and D-pad focus. Media bytes never cross JSON IPC; the UI only receives 
 - `package.json` is the source of the version. `scripts/project.mjs` lists every file that
   repeats it (`versionCopies`, `lockCopies`), and `make verify-source` compares them. Never edit it
   by hand: `make version VERSION=X.Y.Z` sets it everywhere, only for a release the owner asked for.
+  It also raises Android's `versionCode`, which never goes back.
 - Product `IPTV`, identifier `com.devsolux.iptv`, package name `iptv`. Tauri stays on major 2.
 - Do not rename the identity or create release tags unless asked.
 
