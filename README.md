@@ -20,7 +20,7 @@ Source URLs, headers and stream secrets are sealed with XChaCha20-Poly1305 under
 
 ## Installing a release
 
-SoluxHub, the launcher from DevSolux, installs and updates IPTV on macOS, Linux and Windows. To install by hand, download the file for your computer from the [release page](https://github.com/devsolux/iptv/releases/latest). IPTV contains no updater, so download newer versions there as well.
+Download the file for your computer from the [release page](https://github.com/devsolux/iptv/releases/latest). IPTV does not look for new versions itself, so download a newer one there as well and install it over the old one. SoluxHub, the launcher from DevSolux, installs and updates IPTV on macOS, Linux and Windows too, but it is not available to the public yet.
 
 | System | File |
 | --- | --- |
@@ -43,7 +43,7 @@ A Mac app that is not notarized is blocked by macOS after a download. Check the 
 xattr -cr /Applications/IPTV.app
 ```
 
-Versions up to 1.1.1 have other files and another workflow name, `releases.yml`. Uninstall an older IPTV for Windows first if it came from an `.msi`. Packages for Android and Fire TV are not part of the releases on GitHub.
+The version numbers of IPTV started again at 1.0.0. If you have a copy from before that, [remove it once](docs/RELEASING.md#new-start-at-100). Your sources and settings stay. Packages for Android and Fire TV are not part of the releases on GitHub.
 
 ## First build
 

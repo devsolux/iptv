@@ -673,6 +673,26 @@ Not executed: the application window itself with its new title bar; Windows and 
 
 The owner asked for version `1.0.0`; `make version VERSION=1.0.0` set it everywhere. This is lower than the published 1.1.1. The tag and the release `v1.0.0` of October 13, 2026 exist and stay as they are, so this state cannot be released under that number, and an installed 1.1.1 does not count it as an update. `make verify-source` and `make verify-release` passed; nothing was tagged or released.
 
+## New start at 1.0.0 (December 26, 2026)
+
+The owner decided that every app begins again with 1.0.0 and that the releases and tags from before are removed ([releasing](RELEASING.md#new-start-at-100)). This replaces the statement above that the old `v1.0.0` stays. This change prepares the source: one section in the changelog, texts that name the download by hand first, no reference to an old version outside this record, and no search for the old universal Mac app. It deletes nothing on GitHub.
+
+- Android would have received a lower number: Tauri makes 1000000 from 1.0.0, and the published packages of 1.1.1 have 1001001. `versionCode` is now 1001002 in `tauri.conf.json`, `make version` raises it, and `make verify-source` refuses a lower one.
+- A failed test showed that the password for Apple's notary service could appear in the log: the terminal echoed it when the answer came before the program had turned the echo off. No run on GitHub has used this step. The terminal now never echoes, and the test always creates this case.
+- An older profile still opens: nothing in it contains the version of the app, migrations 001 to 003 are the same as in 1.1.1, and the key file has not changed. The tests for the upgrade of a profile exist already.
+- The old uninstallers keep the data of the user. Checked in Tauri's templates for the versions 2.12.2 and 2.13.0 that built them: the `.msi` never names the folder, and the `.exe` removes it only if its box is ticked.
+
+| Check | Result |
+| --- | --- |
+| `test-tools` in three parts at the same time | 62 passed, 3 of them new: the first release without any other, its publication, the number for Android |
+| `npm run lint`, `make lint-python`, `make verify-source`, `make verify-release` | Passed |
+| `cargo check -p iptv --locked` with Rust 1.101.0 | Passed: Tauri accepts the changed configuration |
+| `make android-init` and the start of a debug build | `tauri.properties` has `versionCode=1001002`. The build was stopped after that, so there is no new APK |
+| Text of the release for an ad-hoc signed and a notarized Mac app | Read |
+| `https://devsolux.com/release?repo=devsolux/iptv` | 404, so no text uses this address yet |
+
+Not executed: a run of `release.yml` on GitHub; removing an old copy on Windows or Linux; opening a profile that a real 1.1.1 wrote.
+
 ## Defects found by this verification
 
 Running the real toolchain for the first time exposed defects that are now fixed and covered:

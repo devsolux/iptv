@@ -322,10 +322,7 @@ async function start(app, work) {
   await startAndQuit(program, quit, { HOME: home, CFFIXED_USER_HOME: home });
 }
 
-/**
- * SoluxHub refuses an update with a weaker signature than the installed app. Older releases have one
- * file for both processors.
- */
+/** SoluxHub refuses an update with a weaker signature than the installed app. */
 function compare(plan, arch) {
   const repository = process.env.GITHUB_REPOSITORY;
   for (const tag of published()) {
@@ -340,11 +337,8 @@ function compare(plan, arch) {
       '--jq',
       '.assets[].name',
     ]).split('\n');
-    const number = tag.slice(1);
-    const name = [arch, 'universal']
-      .map((kind) => `${APP}-${number}-macos-${kind}.app.tar.gz`)
-      .find((candidate) => names.includes(candidate));
-    if (!name) continue;
+    const name = `${APP}-${tag.slice(1)}-macos-${arch}.app.tar.gz`;
+    if (!names.includes(name)) continue;
     const work = mkdtempSync(join(temporary, 'iptv-previous-'));
     try {
       run('gh', ['release', 'download', tag, '--repo', repository, '-p', name, '-D', work]);

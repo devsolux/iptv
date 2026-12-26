@@ -239,6 +239,11 @@ class Publish(Inline):
         self.assertIn('## Check a file', release['notes'])
         self.assertIn('--draft --verify-tag', self.calls('gh release create')[0])
 
+    def test_the_first_release_is_published(self):
+        self.passes(self.publish())
+        self.assertEqual(set(self.releases), {77})
+        self.assertTrue(self.releases[77]['latest'])
+
     def test_nothing_changes_when_this_or_a_higher_version_is_published(self):
         for tag, reason in [(TAG, 'already published'), ('v99.0.0', 'published and higher')]:
             with self.subTest(tag=tag):

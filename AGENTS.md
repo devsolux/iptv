@@ -54,6 +54,12 @@ routing and D-pad focus. Media bytes never cross JSON IPC; the UI only receives 
 - Release, only when the owner asks for it: set version and changelog, commit, `make release-check`, `make release-tag`, push the branch, push only this tag. Stop if a check fails.
 - GitHub Actions is only for releases and deployments. Never add a trigger for branches, pull requests or a schedule.
 
+## Installation and updates
+
+- Only SoluxHub installs and updates this app. It gets versions and downloads from DevSolux Studio, and the files are in this repository's GitHub releases.
+- The app has no update logic of its own. Add none: no updater, no check for new versions, no update key, no `latest.json`.
+- SoluxHub accepts a file only with its exact name, its Sigstore bundle from this repository's release workflow, the app ID and the version of the tag. Never change these without a new contract.
+
 ## Release workflow
 
 [RELEASING](docs/RELEASING.md) describes it. These rules are easy to break:
@@ -64,13 +70,10 @@ routing and D-pad focus. Media bytes never cross JSON IPC; the UI only receives 
 - `sign` and `publish` check out nothing and run no code from the repository. Write permissions
   exist only in the job that needs them. Every action is pinned to a full commit SHA, every
   downloaded tool to a version and SHA-256 value (`scripts/release-tools.mjs`).
-- The file names, the app ID, the name `IPTV.app` and the registry key in
-  `src-tauri/windows/hooks.nsh` are what SoluxHub relies on. `scripts/release.mjs files` refuses a
-  missing, additional or wrongly named file.
+- SoluxHub also relies on the name `IPTV.app` and the registry key in `src-tauri/windows/hooks.nsh`.
+  `scripts/release.mjs files` refuses a missing, additional or wrongly named file.
 - Sigstore signs every file without a key, also when Apple or Azure signed it. In this repository
   there is no fallback: without it nothing is published.
-- The application contains no updater on any platform. Do not add one, and no code that talks to
-  SoluxHub.
 - Android is built and published by hand. No Android or iOS job belongs into a workflow.
 - `tests/tools/test_release*.py` tries every step with stand-ins, the inline steps of `sign` and
   `publish` included. Run `make test-tools` after a change to the workflow or a release script.

@@ -1,6 +1,8 @@
 # Releasing
 
-GitHub Actions builds, signs and publishes a release from a tag `v1.2.3`. Everything else is checked on a Mac before the tag exists. SoluxHub, the launcher from DevSolux, installs and updates IPTV from these releases on macOS, Linux and Windows. IPTV itself contains no updater.
+GitHub Actions builds, signs and publishes a release from a tag `v1.2.3`. Everything else is checked on a Mac before the tag exists.
+
+Only SoluxHub, the launcher from DevSolux, installs and updates IPTV on macOS, Linux and Windows. It asks DevSolux Studio (<https://devsolux.com>) which version exists, and Studio redirects the download to the file in the release on GitHub. The proof is the Sigstore bundle of the file, so a wrong link in Studio can never install a foreign app. IPTV itself has no update logic. People can also download the files by hand.
 
 ## Project profile
 
@@ -21,7 +23,7 @@ GitHub Actions builds, signs and publishes a release from a tag `v1.2.3`. Everyt
 
 ## Make a release
 
-1. Set the version, describe it in [CHANGELOG.md](../CHANGELOG.md) and commit both. The section `[Unreleased]` becomes the section of the version, for example `## [1.2.3] - 2027-01-31`.
+1. Set the version, describe it in [CHANGELOG.md](../CHANGELOG.md) and commit both. Its section has the day of the release, for example `## [1.2.3] - 2027-01-31`. Changes collected under `## [Unreleased]` move there.
 
    ```sh
    make version VERSION=1.2.3
@@ -105,7 +107,7 @@ IPTV-1.2.3-windows-x64.exe           IPTV-1.2.3-windows-arm64.exe
 
 **Linux.** The AppImage has the static type 2 runtime, so it needs no libfuse2, and it contains no update information. It is built on Ubuntu 24.04 and needs glibc 2.39 or newer, for example Ubuntu 24.04, Debian 13, Fedora 40 or RHEL 10. It contains WebKitGTK, GTK, GStreamer with its codecs and the libraries they need. From the system come only glibc, the graphics drivers with the libraries these load themselves (X11, Wayland, libstdc++, expat, zlib), and the clients of JACK and PipeWire, which only a MIDI plugin uses. linuxdeploy leaves out more than that, so `scripts/release-linux.mjs` adds the missing ones (`LIBRARIES`). `scripts/start-appimage.sh` starts the file in containers that have nothing but the drivers and a font.
 
-**Windows.** The installer needs no administrator rights and installs for the current user. After all files are in place it writes `Version` and `Program` to `HKEY_CURRENT_USER\Software\SoluxHub\Apps\com.devsolux.iptv`. SoluxHub finds the app only through this key. The uninstaller removes it. The installer cannot remove an older IPTV from an `.msi` or one that was installed for all users, so the release text asks people to uninstall that first.
+**Windows.** The installer needs no administrator rights and installs for the current user. After all files are in place it writes `Version` and `Program` to `HKEY_CURRENT_USER\Software\SoluxHub\Apps\com.devsolux.iptv`. SoluxHub finds the app only through this key. The uninstaller removes it. The installer cannot remove an older IPTV from an `.msi` or one that was installed for all users, so the release text asks people to [uninstall that first](#new-start-at-100).
 
 **macOS.** The `.app.tar.gz` for SoluxHub and the `.dmg` contain the same finished app. The bundle ID, the name `IPTV.app` and the team `BJN7MCFNM8` never change, because SoluxHub refuses anything else.
 
@@ -143,13 +145,33 @@ cosign verify-blob --bundle IPTV-1.2.3-linux-x86_64.AppImage.sigstore.json \
   IPTV-1.2.3-linux-x86_64.AppImage
 ```
 
-Releases up to 1.1.1 were made by another workflow file, `releases.yml`. Their identity contains that name.
-
 ## Withdraw a version
 
-Mark its release as a prerelease and publish a higher version. SoluxHub then no longer offers the withdrawn one. It never goes back to an older version, so people who already have it get the higher one.
+Mark its release as a prerelease and publish a higher version. Studio then no longer names the withdrawn one, and SoluxHub no longer offers it. It never goes back to an older version, so people who already have it get the higher one.
 
 Do not rename the repository or move it to another account. Every signature contains its name.
+
+## New start at 1.0.0
+
+IPTV starts again with version 1.0.0. The owner removes every release and tag from before once, and only then the new tag `v1.0.0` is possible: until then `make release-check` refuses the version. For this one time the rules "a tag is never used again" and "a published release is never changed" do not apply. From the new `v1.0.0` on they apply again without exception. Only if its first run fails before anything was published, and the code has to change, the owner may delete `v1.0.0` and set it again.
+
+**People with a copy from before** remove it once, because SoluxHub never replaces an app with the same or a lower version:
+
+| System | What SoluxHub does | What to do |
+| --- | --- | --- |
+| macOS | Finds the old copy and offers no update | Move the old IPTV to the Trash, then install 1.0.0 |
+| Windows | Does not know the old copy and offers IPTV as new | Uninstall the old IPTV first, also one from an `.msi`. Do not tick **Delete the application data** |
+| Linux | Does not know the old copy and offers IPTV as new | Delete the old `.AppImage`, or uninstall the `.deb` or `.rpm` |
+
+Sources, favorites and settings stay. IPTV keeps them outside the app, in the folder `com.devsolux.iptv` below `~/Library/Application Support`, `%APPDATA%` or `~/.local/share`, and the new version opens them there. Only the box **Delete the application data** of the Windows uninstaller deletes this folder. It is not ticked at first.
+
+**Sigstore's public log** cannot be deleted. The files of the first `v1.0.0` keep a valid proof for this repository and this tag. The owner accepts this.
+
+**Later**, when it is possible:
+
+- Protect the tags `v*` on GitHub. Before the old ones are gone this would block their removal.
+- Use Studio's download address in the README and in the release text. It does not answer yet.
+- Say in the README how to get SoluxHub, as soon as everybody can.
 
 ## Try a changed workflow
 

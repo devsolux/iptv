@@ -209,8 +209,10 @@ class Files(Case):
                     text = (self.temp / 'notes/notes.md').read_text()
                     self.assertEqual('xattr -cr' in text, macos != 'notarized')
                     self.assertEqual('SmartScreen' in text, windows == 'none')
-                    self.assertIn('SoluxHub installs and updates', text)
-                    self.assertIn('.msi', text)
+                    # Not everybody can get SoluxHub, so the download by hand comes first.
+                    self.assertRegex(text, r'(?s)## Update\n\nDownload the file.*SoluxHub')
+                    for old in ('Trash', '.msi', '.rpm'):
+                        self.assertIn(old, text)
         proof = (self.temp / 'notes/proof-keyless.md').read_text()
         self.assertIn(f'/release.yml@refs/tags/v{VERSION}', proof)
         self.refuses(self.script('release.mjs', 'notes', self.temp / 'notes'), 'name the plan')
@@ -292,6 +294,9 @@ class Prepare(Copy):
     def test_a_good_tag_passes(self):
         self.passes(self.prepare(published='v0.1.0 desktop-v9.0.0'))
         self.assertEqual((self.temp / 'output').read_text(), f'version={VERSION}\n')
+
+    def test_the_first_release_has_nothing_to_compare_with(self):
+        self.assertNotIn('::', self.passes(self.prepare(published='')))
 
     def test_a_bad_tag_stops(self):
         for tag in ['v1.2', 'v1.2.3-beta.1', 'v01.2.3', '1.2.3', 'v1.2.3+4']:
@@ -556,17 +561,19 @@ esac''',
 
     def test_a_signature_never_gets_weaker(self):
         plans = ['none', 'adhoc', 'developer-id', 'notarized']
-        for name in ('aarch64', 'universal'):
-            for before in range(4):
-                for plan in range(1, 4):
-                    with self.subTest(before=plans[before], plan=plans[plan], name=name):
-                        archive = f'IPTV-1.0.0-macos-{name}.app.tar.gz'
-                        result = self.compare(plans[plan], before, archive)
-                        if plan < before:
-                            self.refuses(result, 'would be weaker')
-                        else:
-                            self.assertIn(f'signed as {plans[before]}', self.passes(result))
+        for before in range(4):
+            for plan in range(1, 4):
+                with self.subTest(before=plans[before], plan=plans[plan]):
+                    archive = 'IPTV-1.0.0-macos-aarch64.app.tar.gz'
+                    result = self.compare(plans[plan], before, archive)
+                    if plan < before:
+                        self.refuses(result, 'would be weaker')
+                    else:
+                        self.assertIn(f'signed as {plans[before]}', self.passes(result))
         result = self.compare('adhoc', 3, 'IPTV-1.0.0-linux-x86_64.AppImage')
+        self.assertIn('No published release', self.passes(result))
+        self.stand_in('gh', 'echo')
+        result = self.mac('compare', 'adhoc', 'aarch64')
         self.assertIn('No published release', self.passes(result))
 
     def archive(self, change):

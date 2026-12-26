@@ -227,8 +227,14 @@ function notes(folder) {
   const parts = [
     changes(version) || changes('Unreleased') || 'No changes are listed.',
     '## Update',
-    `SoluxHub installs and updates ${APP} on macOS, Linux and Windows. Without it, download the file for your computer below and install it over the old version. ${APP} does not look for updates itself.`,
-    `Uninstall an older ${APP} for Windows first if you installed it for all users or with the \`.msi\`. The new installer needs no administrator rights and cannot remove it. Your playlists and settings stay.`,
+    `Download the file for your computer below and install it over the old version. ${APP} does not look for updates itself. If you have SoluxHub, the launcher from DevSolux, it installs and updates ${APP} for you.`,
+    `The version numbers of ${APP} started again at 1.0.0. If you have a copy from before that, remove it once, because its number can be higher:`,
+    [
+      '- **macOS:** move it to the Trash.',
+      '- **Windows:** uninstall it, also one from an `.msi`, which the new installer cannot remove. Do not tick **Delete the application data**.',
+      '- **Linux:** delete the old `.AppImage`, or uninstall the `.deb` or `.rpm`.',
+    ].join('\n'),
+    'Your sources, favorites and settings stay.',
     '## Files',
     [
       '| System | File | Signature |',
