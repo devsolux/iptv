@@ -94,7 +94,8 @@ function certificate() {
 
 /**
  * Stores the login for Apple's notary service in the same keychain and checks it. notarytool asks
- * for the password when it is not an argument, and expect answers from the environment.
+ * for the password when it is not an argument, and expect answers from the environment. The terminal
+ * never echoes, because the answer can arrive before notarytool turns the echo off.
  */
 function login(kind) {
   const store = ['notarytool', 'store-credentials', PROFILE, '--keychain', KEYCHAIN];
@@ -111,6 +112,7 @@ function login(kind) {
   const words = store.map((word) => `{${word}}`).join(' ');
   const script = `
     set timeout 120
+    set stty_init -echo
     spawn -noecho xcrun ${words} --apple-id $env(APPLE_ID) --team-id $env(APPLE_TEAM_ID)
     expect {
       -nocase "password" { send -- "$env(APPLE_PASSWORD)\\r" }

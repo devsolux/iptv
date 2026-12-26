@@ -459,7 +459,9 @@ esac''',
 
     @unittest.skipUnless(shutil.which('expect'), 'expect is part of macOS')
     def test_the_login_is_stored_without_a_visible_password(self):
-        self.stand_in('xcrun', 'read -r -s -p "Password: " word; [ "$word" = "$APPLE_PASSWORD" ]')
+        # A program can ask first and turn off the echo of the terminal too late.
+        late = 'printf "Password: "; sleep 0.5; read -r -s word; [ "$word" = "$APPLE_PASSWORD" ]'
+        self.stand_in('xcrun', late)
         login = {'APPLE_ID': 'a@example.invalid', 'APPLE_TEAM_ID': TEAM}
         output = self.passes(self.mac('login', 'apple-id', APPLE_PASSWORD=self.SECRET, **login))
         self.assertNotIn('cr\\et', output + self.log.read_text())
