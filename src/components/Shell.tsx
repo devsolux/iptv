@@ -1,10 +1,10 @@
 import { IonContent, IonPage } from '@ionic/react';
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet } from 'react-router';
-import { version } from '../../package.json';
 import { dpadScope, readingKey } from '../hooks/useDpadScope';
 import { isPreview } from '../lib/bridge';
 import { useI18n } from '../store/language';
+import { useUiStore } from '../store/ui';
 import { Icon } from './Icon';
 import { Settings } from './Settings';
 
@@ -40,6 +40,8 @@ export function focusPageStart() {
 export function Shell() {
   const { t } = useI18n();
   const [settings, setSettings] = useState(false);
+  const version = useUiStore((state) => state.status?.version);
+  const setAbout = useUiStore((state) => state.setAbout);
   useEffect(() => {
     focusNavigation();
   }, []);
@@ -84,6 +86,16 @@ export function Shell() {
                 >
                   <Icon name="settings" />
                   <span>{t('nav.settings')}</span>
+                </button>
+                <button
+                  type="button"
+                  data-focus
+                  className="nav-item nav-about"
+                  aria-haspopup="dialog"
+                  onClick={() => setAbout(true)}
+                >
+                  <Icon name="info" />
+                  <span>{t('menu.about')}</span>
                 </button>
               </nav>
             </div>

@@ -10,6 +10,7 @@ import {
   languageSchema,
   playbackSchema,
   publicErrorSchema,
+  releaseNotesSchema,
   type SourceInput,
   sourceSchema,
   statusSchema,
@@ -68,6 +69,7 @@ type NativePlayerTexts = Record<
 const empty = z.null().transform(() => undefined);
 export const api = {
   status: () => call('app_status', {}, statusSchema),
+  releaseNotes: () => call('release_notes', {}, releaseNotesSchema),
   exit: () => call('exit_app', {}, empty),
   systemLanguages: () => call('system_languages', {}, systemLanguagesSchema),
   language: () => call('get_language', {}, languageSchema),

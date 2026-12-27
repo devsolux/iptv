@@ -1,5 +1,4 @@
 import { useStore } from 'zustand';
-import { version } from '../../package.json';
 import { languageInfo, languages } from '../lib/i18n/languages';
 import { languageStore, useI18n } from '../store/language';
 import { ErrorNotice } from './Feedback';
@@ -53,7 +52,6 @@ export function Settings({ onClose }: { onClose: () => void }) {
       <p className="field-help" id="language-hint">
         {t('settings.hint')}
       </p>
-      <p className="app-version">IPTV {version}</p>
     </Modal>
   );
 }

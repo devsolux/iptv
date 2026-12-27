@@ -5,10 +5,12 @@ import { Icon } from './Icon';
 
 export function Modal({
   title,
+  className,
   children,
   onClose,
 }: {
   title: string;
+  className?: string;
   children: ReactNode;
   onClose: () => void;
 }) {
@@ -34,7 +36,7 @@ export function Modal({
   return (
     <dialog
       ref={dialog}
-      className="modal"
+      className={className ? `modal ${className}` : 'modal'}
       aria-labelledby={titleId}
       onCancel={(event) => {
         event.preventDefault();

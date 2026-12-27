@@ -30,6 +30,9 @@ export const tr: Translation = {
     'settings.hint':
       'Otomatik, cihazının dilleri arasından IPTV’nin desteklediği ilk dili kullanır.',
     'settings.saveFailed': 'Dilin kaydedilemedi. IPTV’yi kapatana kadar geçerli kalır.',
+    'about.version': 'Sürüm {version}',
+    'about.notes': 'Yenilikler',
+    'about.empty': 'Bu sürüm için sürüm notu yok.',
 
     'common.loading': 'Kitaplığın yükleniyor…',
     'common.retry': 'Yeniden dene',

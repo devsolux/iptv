@@ -31,6 +31,9 @@ export const de: Translation = {
     'settings.hint': 'Automatisch verwendet die erste Sprache deines Geräts, die IPTV unterstützt.',
     'settings.saveFailed':
       'Deine Sprache konnte nicht gespeichert werden und bleibt nur aktiv, bis du IPTV schließt.',
+    'about.version': 'Version {version}',
+    'about.notes': 'Neuerungen',
+    'about.empty': 'Für diese Version sind keine Versionshinweise verfügbar.',
 
     'common.loading': 'Deine Bibliothek wird geladen …',
     'common.retry': 'Erneut versuchen',

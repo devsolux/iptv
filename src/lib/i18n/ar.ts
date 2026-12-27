@@ -33,6 +33,9 @@ export const ar: Translation = {
     'settings.current': 'اللغة الحالية: {language}',
     'settings.hint': 'يستخدم الوضع التلقائي أول لغة يدعمها IPTV من لغات جهازك.',
     'settings.saveFailed': 'تعذَّر حفظ لغتك. ستبقى مفعَّلة حتى تغلق IPTV.',
+    'about.version': 'الإصدار {version}',
+    'about.notes': 'ما الجديد',
+    'about.empty': 'لا تتوفر ملاحظات إصدار لهذا الإصدار.',
 
     'common.loading': 'جارٍ تحميل مكتبتك…',
     'common.retry': 'إعادة المحاولة',

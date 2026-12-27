@@ -23,7 +23,7 @@ Only SoluxHub, the launcher from DevSolux, installs and updates IPTV on macOS, L
 
 ## Make a release
 
-1. Set the version, describe it in [CHANGELOG.md](../CHANGELOG.md) and commit both. Its section has the day of the release, for example `## [1.2.3] - 2027-01-31`. Changes collected under `## [Unreleased]` move there.
+1. Set the version, describe it in [CHANGELOG.md](../CHANGELOG.md) and commit both. Its section has the day of the release, for example `## [1.2.3] - 2027-01-31`. Changes collected under `## [Unreleased]` move there. The build takes this section into the app, where **About IPTV** shows it, so the heading has to have exactly this form ([about dialog](ARCHITECTURE.md#about-dialog)).
 
    ```sh
    make version VERSION=1.2.3

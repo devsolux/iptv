@@ -69,6 +69,28 @@ export async function previewCommand(
         identifier: 'com.devsolux.iptv',
         nativePlayer: false,
       };
+    case 'release_notes':
+      return {
+        date: '2026-01-02',
+        blocks: [
+          { type: 'heading', level: 3, spans: [{ text: 'Added', marks: [] }] },
+          {
+            type: 'list',
+            start: null,
+            items: [
+              [
+                {
+                  type: 'paragraph',
+                  spans: [
+                    { text: 'Preview.', marks: ['strong'] },
+                    { text: ' Synthetic release notes for development.', marks: [] },
+                  ],
+                },
+              ],
+            ],
+          },
+        ],
+      };
     case 'system_languages':
       return []; // The browser's own list applies.
     case 'get_language':

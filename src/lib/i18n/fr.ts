@@ -32,6 +32,9 @@ export const fr: Translation = {
       'Automatique utilise la première des langues de votre appareil prise en charge par IPTV.',
     'settings.saveFailed':
       'Votre langue n’a pas pu être enregistrée. Elle reste active jusqu’à la fermeture d’IPTV.',
+    'about.version': 'Version {version}',
+    'about.notes': 'Nouveautés',
+    'about.empty': 'Aucune note de version n’est disponible pour cette version.',
 
     'common.loading': 'Chargement de votre bibliothèque…',
     'common.retry': 'Réessayer',

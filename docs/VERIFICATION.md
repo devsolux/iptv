@@ -693,6 +693,25 @@ The owner decided that every app begins again with 1.0.0 and that the releases a
 
 Not executed: a run of `release.yml` on GitHub; removing an old copy on Windows or Linux; opening a profile that a real 1.1.1 wrote.
 
+## About dialog (December 27, 2026)
+
+**About IPTV** shows the version and the release notes of exactly this version ([design](ARCHITECTURE.md#about-dialog)). It replaces the panel of macOS, and Settings no longer shows a version. The changelog has the introduction and the categories of Keep a Changelog. New crate: `pulldown-cmark` 0.13.6 (MIT) with `unicase`, without its default features. It reads Markdown while the app is built and is not part of the app.
+
+| Check | Result |
+| --- | --- |
+| `npm run typecheck`, `npm run lint`, `npm test` | Passed; 34 unit tests. Biome reports the 1 info that existed before |
+| rustfmt, Clippy `-D warnings`, `cargo test --workspace --locked` | Passed; 55 tests, 11 of them new: the choice of the section and the bundled notes |
+| Playwright suite in Chromium | 46 passed, 17 of them new: 450 px and one dialog size for short, missing and 1,000 entries, scrolling, focus, a low window, large text, two far time zones, five languages, no outside request. It ran with a scratch configuration (4 workers, no retries) on port 1437 |
+| `test-tools`, `make verify-source`, `make verify-release` | Passed; 62 tool tests |
+| `cargo audit --file src-tauri/Cargo.lock` | No known vulnerabilities; 466 crates scanned |
+| A copy without `.git` or tokens, built with `cargo check --offline` | Each version got its own section, also after a change of only the version or only the changelog. 1.7.0, which has none, got a warning and no notes |
+| Release build of `IPTV.app` on macOS arm64, started outside the source tree with all but local connections blocked | Started; its only socket was the local relay, and it opened no file of the source tree |
+| The same app with a debug build that chose the menu item itself, in German and Arabic | Menu label, title, version once, date, 450 px in WKWebView; the menu keeps an open dialog and its position, and a new one starts at the top. Looked at in German |
+
+The two app builds are from before the last change to the interface, which only narrowed what a component reads from the store; the browser suite and `npm run build:web` ran after it.
+
+Not executed: a click in the menu bar by hand, because this session may not control other programs; Windows and Linux; Android and a remote; a screen reader.
+
 ## Defects found by this verification
 
 Running the real toolchain for the first time exposed defects that are now fixed and covered:

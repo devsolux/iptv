@@ -7,6 +7,7 @@ interface FocusBookmark {
 }
 interface UiState {
   status: AppStatus | null;
+  about: boolean;
   sourceId: string | null;
   group: string | null;
   country: string | null;
@@ -14,6 +15,7 @@ interface UiState {
   catalogueEpoch: number;
   focus: Record<string, FocusBookmark | undefined>;
   setStatus: (status: AppStatus) => void;
+  setAbout: (about: boolean) => void;
   setSource: (sourceId: string | null) => void;
   setCountry: (country: string | null) => void;
   setGroup: (group: string | null) => void;
@@ -23,6 +25,7 @@ interface UiState {
 }
 export const useUiStore = create<UiState>((set) => ({
   status: null,
+  about: false,
   sourceId: null,
   group: null,
   country: null,
@@ -30,6 +33,7 @@ export const useUiStore = create<UiState>((set) => ({
   catalogueEpoch: 0,
   focus: {},
   setStatus: (status) => set({ status }),
+  setAbout: (about) => set({ about }),
   setSource: (sourceId) => set({ sourceId, group: null }),
   setCountry: (country) => set({ country }),
   setGroup: (group) => set({ group }),

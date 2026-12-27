@@ -33,7 +33,7 @@ async function device(page: Page, system: string[], stored: unknown = null) {
 const stored = (page: Page) => page.evaluate(() => localStorage.getItem('stored'));
 const root = (page: Page) => page.locator('html');
 const navigation = (page: Page) => page.locator('#primary-navigation');
-const openSettings = (page: Page) => navigation(page).getByRole('button').click();
+const openSettings = (page: Page) => navigation(page).locator('.nav-settings').click();
 async function changeSystem(page: Page, languages: string[]) {
   await page.evaluate((list) => {
     localStorage.setItem('system', JSON.stringify(list));

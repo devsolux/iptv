@@ -10,6 +10,7 @@ import {
   useState,
 } from 'react';
 import { HashRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router';
+import { About } from './components/About';
 import { ErrorNotice, Loading } from './components/Feedback';
 import { Modal } from './components/Modal';
 import { Shell } from './components/Shell';
@@ -42,6 +43,28 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean
     return this.props.children;
   }
 }
+const invalidate = () => useUiStore.getState().invalidate();
+const openAbout = () => useUiStore.getState().setAbout(true);
+const closeAbout = () => useUiStore.getState().setAbout(false);
+/** `handler` has to be the same function each time, or it is registered again. */
+function useNativeEvent(name: string, handler: () => void) {
+  useEffect(() => {
+    if (!isTauri()) return;
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    void import('@tauri-apps/api/event')
+      .then(({ listen }) => listen(name, handler))
+      .then((stop) => {
+        if (disposed) stop();
+        else unlisten = stop;
+      })
+      .catch(() => undefined);
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, [name, handler]);
+}
 function NavigationLifecycle() {
   const { t } = useI18n();
   const navigate = useNavigate();
@@ -50,7 +73,8 @@ function NavigationLifecycle() {
   const [error, setError] = useState<Text | null>(null);
   useEffect(() => {
     function back() {
-      const dialog = document.querySelector<HTMLDialogElement>('dialog[open]');
+      // The menu bar can open a second dialog, which comes later in the document.
+      const dialog = [...document.querySelectorAll<HTMLDialogElement>('dialog[open]')].pop();
       if (dialog) {
         dialog.dispatchEvent(
           new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
@@ -96,26 +120,14 @@ function NavigationLifecycle() {
     };
   }, [location.pathname, location.state, navigate]);
   useEffect(() => {
-    let disposed = false;
-    let unlisten: (() => void) | undefined;
-    if (isTauri())
-      void import('@tauri-apps/api/event')
-        .then(({ listen }) => listen('catalogue-changed', () => useUiStore.getState().invalidate()))
-        .then((stop) => {
-          if (disposed) stop();
-          else unlisten = stop;
-        })
-        .catch(() => undefined);
     const resume = () => {
-      if (document.visibilityState === 'visible') useUiStore.getState().invalidate();
+      if (document.visibilityState === 'visible') invalidate();
     };
     document.addEventListener('visibilitychange', resume);
-    return () => {
-      disposed = true;
-      unlisten?.();
-      document.removeEventListener('visibilitychange', resume);
-    };
+    return () => document.removeEventListener('visibilitychange', resume);
   }, []);
+  useNativeEvent('catalogue-changed', invalidate);
+  useNativeEvent('open-about', openAbout);
   async function close() {
     try {
       await api.exit();
@@ -150,6 +162,8 @@ function NavigationLifecycle() {
   ) : null;
 }
 function ApplicationRoutes() {
+  const status = useUiStore((state) => state.status);
+  const about = useUiStore((state) => state.about);
   return (
     <>
       <NavigationLifecycle />
@@ -166,6 +180,7 @@ function ApplicationRoutes() {
           <Route path="*" element={<Navigate to="/channels" replace />} />
         </Routes>
       </Suspense>
+      {about && status && <About status={status} onClose={closeAbout} />}
     </>
   );
 }

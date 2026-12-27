@@ -13,7 +13,8 @@ routing and D-pad focus. Media bytes never cross JSON IPC; the UI only receives 
 | Path | Responsibility |
 | --- | --- |
 | `src/` | React UI: `pages/`, `components/`, `hooks/` (focus, paging, player with hls.js / dash.js / mpegts.js engines), `lib/` (bridge, contracts, pager, `playback.ts` failure messages and reconnection budget, iptv-org forms, preview data), `lib/i18n/` (language rule and the six message catalogs), `store/` (Zustand UI state) |
-| `src-tauri/src/lib.rs` | Tauri commands, app state, lifecycle |
+| `src-tauri/src/lib.rs` | Tauri commands, app state, lifecycle; `about.rs` (release notes of the running version), `menu.rs` (macOS menu bar) |
+| `src-tauri/build.rs`, `src-tauri/build/changelog.rs` | Command list; takes the notes of the built version out of `CHANGELOG.md` |
 | `src-tauri/crates/iptv-core/` | M3U/XMLTV parsers, SQLite generations (`db.rs`), sealed key store (`vault.rs`), network policy (`network.rs`), loopback relay (`relay.rs`) and HLS/DASH rewriting (`manifest.rs`), artwork cache (`logos.rs`), iptv-org integration (`iptv_org.rs`) |
 | `src-tauri/plugins/player/` | Android Media3 player plugin (Kotlin) |
 | `scripts/` | `project.mjs` (verify/clean/doctor), `bootstrap.mjs` (dependency upgrades), `outdated.mjs` (report), `release*.mjs` and `start-appimage.sh` (every step of a release), `android-configure.mjs`, `icons.mjs` (rebuilds every icon) |
@@ -242,6 +243,11 @@ upgrade workflow and how to verify and record it. Every change keeps these rules
     core also goes into `native.ts` and the catalogs. Only `resolveLanguage` decides the language, and
     a detected language is never saved. Layout uses logical properties that Chromium 84 knows
     (`margin-inline-start`, not `margin-inline`), and Left/Right handlers read `readingKey(event)`.
+23. **About dialog.** `CHANGELOG.md` keeps the Keep a Changelog form (`## [X.Y.Z] - YYYY-MM-DD`,
+    third-level categories). `build/changelog.rs` bundles only the section of the built version, and
+    `about.rs` shows it only for the same running version: never another section, a link
+    destination, a remote source or a second Markdown parser. Settings shows no version. The notes
+    panel stays 450 px high (`tests/e2e/about.spec.ts`).
 
 ## Testing notes
 

@@ -55,8 +55,17 @@ The interface speaks English, German, Turkish, Spanish, French and Arabic. `reso
 - **System languages.** `system_languages` lists them in the user's order on macOS, Windows and Linux. On Android the list is empty and the WebView's `navigator.languages` counts. They are read at the start, on `languagechange` and when the window becomes active again.
 - **Messages.** One typed catalog per language in `src/lib/i18n/`. English defines the keys. A missing message falls back to English alone; language and direction stay. Plural forms, numbers, dates, country and language names come from `Intl`. Messages are complete sentences with named placeholders, and values from outside are isolated so that they keep their own direction.
 - **Errors.** The Rust core answers in English with fixed texts. `native.ts` lists them, and each catalog translates them by that text, so the core needs no language. Its log and its interface stay as they are.
-- **Outside the page.** The macOS menu bar gets its labels through `set_menu_labels`, the Android player gets its texts and the language with `play_native`.
+- **Outside the page.** The macOS menu bar gets its labels through `set_menu_labels`, "About IPTV" included; the Android player gets its texts and the language with `play_native`.
 - **Direction.** `lang` and `dir` are set on the root element. Styles use logical properties, or a rule below `html[dir='rtl']` where Chromium 84 lacks one. Left and Right follow the reading direction (`readingKey`). The control bar of the player and values such as addresses stay left to right.
+
+## About dialog
+
+**About IPTV** in the sidebar and in the macOS menu bar opens one dialog of the interface (`src/components/About.tsx`) with the icon, the name, the version and the release notes of exactly this version. Name and version come from Tauri's package information, which has them from `tauri.conf.json`. The panel that macOS offers cannot show release notes, so `src-tauri/src/menu.rs` puts an item of its own in its place.
+
+- **Selection.** `CHANGELOG.md` is the only source. The build script takes the one second-level heading that names the version being built (`src-tauri/build/changelog.rs`) and bundles that section as data, without the rest of the file. It needs no Git and no network. Nothing replaces a section that is missing, empty, named twice or has a wrong date: the build warns, and the dialog says that there are no notes.
+- **Contents.** Text, lists, code and emphasis. Links and images leave only their text, HTML leaves nothing, so the notes neither load nor open anything.
+- **At runtime.** `release_notes` returns the bundled notes only if they belong to the running version. The changelog is written in English, and so are the notes in every language.
+- **Size.** The notes have 450 px and scroll on their own. They become lower only in a window that is too low for the dialog.
 
 ## Playback and transport
 

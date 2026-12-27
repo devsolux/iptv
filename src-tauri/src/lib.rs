@@ -1,3 +1,4 @@
+mod about;
 #[cfg(target_os = "macos")]
 mod menu;
 use iptv_core::{
@@ -20,9 +21,9 @@ struct AppState {
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 struct AppStatus {
-    name: &'static str,
-    version: &'static str,
-    identifier: &'static str,
+    name: String,
+    version: String,
+    identifier: String,
     native_player: bool,
 }
 type Reply<T> = std::result::Result<T, PublicError>;
@@ -44,13 +45,18 @@ async fn worker<T: Send + 'static>(
         .map_err(|e| e.public())
 }
 #[tauri::command]
-fn app_status() -> AppStatus {
+fn app_status(app: tauri::AppHandle) -> AppStatus {
+    let package = app.package_info();
     AppStatus {
-        name: "IPTV",
-        version: env!("CARGO_PKG_VERSION"),
-        identifier: "com.devsolux.iptv",
+        name: package.name.clone(),
+        version: package.version.to_string(),
+        identifier: app.config().identifier.clone(),
         native_player: cfg!(target_os = "android"),
     }
+}
+#[tauri::command]
+fn release_notes(app: tauri::AppHandle) -> Option<about::ReleaseNotes> {
+    about::release_notes(&app.package_info().version.to_string())
 }
 /// The preferred languages of the system, the most important one first. WebKit tells a page only the
 /// first one. Android's WebView knows the whole list, so it is empty there.
@@ -77,7 +83,9 @@ async fn set_language(state: State<'_, AppState>, language: Option<String>) -> R
 #[tauri::command]
 fn set_menu_labels(app: tauri::AppHandle, labels: HashMap<String, String>) -> Reply<()> {
     #[cfg(target_os = "macos")]
-    menu::translate(&app, &labels).map_err(|_| Error::Storage.public())?;
+    menu::build(&app, &labels)
+        .and_then(|menu| app.set_menu(menu))
+        .map_err(|_| Error::Storage.public())?;
     #[cfg(not(target_os = "macos"))]
     let _ = (app, labels);
     Ok(())
@@ -294,7 +302,12 @@ pub fn run() {
         .expect("Cannot initialize the IPTV runtime");
     tauri::async_runtime::set(runtime.handle().clone());
     let _runtime = runtime;
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    let builder = builder
+        .menu(|app| menu::build(app, &HashMap::new()))
+        .on_menu_event(menu::clicked);
+    builder
         .plugin(tauri_plugin_iptv_player::init())
         .setup(|app| {
             let directory = app.path().app_data_dir()?;
@@ -315,6 +328,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             app_status,
+            release_notes,
             system_languages,
             get_language,
             set_language,

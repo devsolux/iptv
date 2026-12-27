@@ -45,9 +45,14 @@ getrandom = "=0.4.4"
 zeroize = { version = "=1.9.2", features = ["derive"] }
 flate2 = "=1.1.11"
 sys-locale = "=0.3.2"
+pulldown-cmark = { version = "=0.13.6", default-features = false }
 
 [build-dependencies]
 tauri-build.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+time.workspace = true
+pulldown-cmark.workspace = true
 
 [dependencies]
 tauri.workspace = true
@@ -59,6 +64,11 @@ tauri-plugin-iptv-player = { path = "plugins/player" }
 
 [target.'cfg(not(target_os = "android"))'.dependencies]
 sys-locale.workspace = true
+
+# The tests of src/about.rs include build/changelog.rs, which otherwise only the build script uses.
+[dev-dependencies]
+time.workspace = true
+pulldown-cmark.workspace = true
 
 [lints]
 workspace = true

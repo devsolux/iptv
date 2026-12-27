@@ -7,6 +7,35 @@ export const statusSchema = z.object({
   identifier: z.literal('com.devsolux.iptv'),
   nativePlayer: z.boolean(),
 });
+/** A piece of text, for example of a list item. The build has already removed links and HTML. */
+const spanSchema = z.object({
+  text: z.string(),
+  marks: z.array(z.enum(['strong', 'emphasis', 'strikethrough', 'code'])),
+});
+const spans = z.array(spanSchema);
+const blockSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('heading'), level: z.number().int().min(1).max(6), spans }),
+  z.object({ type: z.literal('paragraph'), spans }),
+  z.object({
+    type: z.literal('list'),
+    start: z.number().int().nonnegative().nullable(),
+    get items() {
+      return z.array(z.array(blockSchema));
+    },
+  }),
+  z.object({
+    type: z.literal('quote'),
+    get blocks() {
+      return z.array(blockSchema);
+    },
+  }),
+  z.object({ type: z.literal('code'), text: z.string() }),
+  z.object({ type: z.literal('rule') }),
+]);
+/** The changelog section of the running version, or null when the build found none. */
+export const releaseNotesSchema = z
+  .object({ date: z.iso.date().nullable(), blocks: z.array(blockSchema).min(1) })
+  .nullable();
 export const systemLanguagesSchema = z.array(z.string().max(255)).max(16);
 /** Any text is accepted: a value that is no language of the interface counts as Automatic. */
 export const languageSchema = z.string().nullable();
@@ -112,6 +141,9 @@ export const iptvOrgCatalogSchema = z.object({
     .max(128),
 });
 export type AppStatus = z.infer<typeof statusSchema>;
+export type NoteSpan = z.infer<typeof spanSchema>;
+export type NoteBlock = z.infer<typeof blockSchema>;
+export type ReleaseNotes = z.infer<typeof releaseNotesSchema>;
 export type Source = z.infer<typeof sourceSchema>;
 export type Channel = z.infer<typeof channelSchema>;
 export type ChannelPage = z.infer<typeof channelPageSchema>;

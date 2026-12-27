@@ -1020,11 +1020,125 @@ option {
 .modal .field-help {
   margin: 10px 14px 0;
 }
-.modal .app-version {
-  margin: 14px 0 0;
-  color: var(--text-3);
-  font-size: 0.75rem;
-  text-align: center;
+/* The notes are 450 px high, whatever they contain. Only in a window that is too low do they give
+   way, and nothing else in the dialog does. */
+.about {
+  width: min(560px, calc(100vw - 32px));
+}
+.about[open] {
+  display: flex;
+  flex-direction: column;
+}
+.about > * {
+  flex: none;
+}
+.about-product {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+}
+.about-icon {
+  width: 56px;
+  height: 56px;
+  border-radius: 13px;
+}
+.about-product strong {
+  font-size: 1.0625rem;
+}
+.about-product p {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 0.875rem;
+}
+.about-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 16px;
+  margin: 14px 0 10px;
+}
+.about-heading h3 {
+  margin: 0;
+}
+.about-heading time {
+  color: var(--text-2);
+  font-size: 0.8125rem;
+  /* The row is as high without a date. */
+  line-height: 1;
+}
+.about-notes {
+  flex: 0 1 450px;
+  min-width: 0;
+  min-height: 120px;
+  padding: 14px 16px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  border-radius: 14px;
+  background: var(--control);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.about-notes p,
+.about-notes ul,
+.about-notes ol,
+.about-notes pre,
+.about-notes blockquote {
+  margin: 0 0 10px;
+}
+.about-notes p {
+  white-space: pre-wrap;
+}
+.about-notes h4,
+.about-notes h5,
+.about-notes h6 {
+  margin: 16px 0 8px;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+.about-notes ul,
+.about-notes ol {
+  padding-inline-start: 22px;
+}
+.about-notes ul {
+  list-style: disc;
+}
+.about-notes ol {
+  list-style: decimal;
+}
+.about-notes > div > :first-child {
+  margin-top: 0;
+}
+.about-notes li > :last-child,
+.about-notes blockquote > :last-child,
+.about-notes > div > :last-child {
+  margin-bottom: 0;
+}
+.about-notes li + li {
+  margin-top: 6px;
+}
+.about-notes code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.8125rem;
+}
+.about-notes pre {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--raised);
+  white-space: pre-wrap;
+}
+.about-notes blockquote {
+  padding-inline-start: 12px;
+  border-inline-start: 3px solid var(--text-3);
+  color: var(--text-2);
+}
+.about-notes hr {
+  margin: 14px 0;
+  border: 0;
+  border-top: 1px solid #48484a;
 }
 
 /* Sources and forms */
@@ -1598,6 +1712,17 @@ textarea.text-field {
   }
   .nav-settings {
     margin-top: 0;
+  }
+  /* Only the icon; the text stays its name for assistive technology. */
+  .nav-about {
+    flex: 0 0 40px;
+  }
+  .nav-about span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
   }
   .workspace {
     flex: 1;

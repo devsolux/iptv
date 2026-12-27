@@ -30,6 +30,9 @@ const messages = {
   'settings.current': 'Currently {language}',
   'settings.hint': 'Automatic uses the first of your device’s languages that IPTV supports.',
   'settings.saveFailed': 'Your language could not be saved. It stays active until you close IPTV.',
+  'about.version': 'Version {version}',
+  'about.notes': 'What’s New',
+  'about.empty': 'No release notes available for this version.',
 
   'common.loading': 'Loading your library…',
   'common.retry': 'Try again',
