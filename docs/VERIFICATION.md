@@ -733,6 +733,44 @@ Release notes, none of which needed a change in the code: reqwest no longer coun
 
 The browser suite, the Mac build and the Android build ran after the fixes of the next section, with the same versions.
 
+## Source review and fixes (January 1, 2027)
+
+A review of the whole source, core and interface, for defects and security gaps. No server of anybody else was tested. Every defect below was reproduced or followed through the code, the larger ones with a test that fails without the fix.
+
+| Defect | Now |
+| --- | --- |
+| **Android:** the first HTTPS connection stopped with "Expect rustls-platform-verifier to be initialized". No list, guide, logo or stream over HTTPS could load | The clients use Mozilla's certificate authorities there ([security](SECURITY.md#upstream-network-policy)). New crate: `webpki-root-certs` 1.0.12 (data under CDLA-Permissive-2.0), only for Android |
+| With more than four sources the others were refused with "Another import is running", a new source stayed empty, and the automatic refresh never reached the last ones | Every source waits for its turn; a waiting import can be cancelled at once |
+| A gzip file of several parts was read only up to the end of the first one, so channels or programmes were missing without a message | All parts are read |
+| Networks without IPv4 (NAT64), common on mobile connections, were refused as private | The IPv4 address inside decides |
+| A raw transport stream with the name of a playlist was recognized when it was opened but not when it was requested again | Both read the same 4 KiB |
+| A source name or search in Arabic or Turkish was refused below the 128 or 256 characters that the form allows | The core counts as the form does |
+| A sum with a number from foreign data could overflow while a logo is chosen | The sum is limited |
+| Player: of several variants some were skipped; all three reconnections were used up within a moment; one damaged segment ended a stream | Every variant gets its turn; reconnection at once, after 3 and after 9 seconds; a damaged segment counts as an interruption |
+| Player: the wrong audio track was shown as selected, "Go live" went past the position the engine aims for, the timeline offered parts that are gone, unmuting after the volume was at zero stayed silent | The engine tells its tracks and its live position; the last volume returns |
+| Remote control: the focus got lost in the player and its error message, after a refresh, after another time window in the guide, after opening a page from another one, after saving or removing a source; "Clear filters" and, from the sources, the sidebar could not be reached | The focus stays or goes to the next sensible control |
+| Back from the guide went through every channel that had been watched | One step back per page |
+| Chromium 84 and 85 showed no focus at all, because they do not know `:focus-visible` | They get the same rules with `:focus` |
+| The flag was missing for `UK`, the code iptv-org uses; a value in the hidden field for hours blocked the form; a failed request stayed on the sources page after the next one had worked | Fixed |
+
+| Check | Result |
+| --- | --- |
+| rustfmt, Clippy `-D warnings`, `cargo test --workspace --locked` | Passed; 58 tests, 3 of them new |
+| Core tests on an emulator with Android 11 (arm64), with and without the fixes | 47 passed with them. Without them four tests failed (addresses, waiting imports, gzip, recognizing streams), and a live import over HTTPS panicked |
+| Three live checks over HTTPS on the same emulator | Passed: datasets and official playlists, an import with artwork, a relayed stream |
+| A self-signed certificate on the same emulator | Refused; accepted only when the source allows it |
+| `make android-init build-android-debug`, the APK on the same emulator (WebView 83, below the floor) | Started. Imported 224 channels of iptv-org, showed logos and the focus ring, played one channel in Media3, and Back returned to its card |
+| `live_relay` checks on macOS | Passed; of 36 public streams 29 were relayed and 7 did not answer |
+| Playwright suite in Chromium | 59 passed, 13 of them new. The new ones failed with the interface from before, and passed several times in a row on a busy computer |
+| A local live stream from ffmpeg, HLS with two audio tracks and DASH, in Google Chrome | Played with the real hls.js and dash.js: track, "0:10 behind live" after one step back, and "Go live" are right |
+| `npm run typecheck`, `npm run lint`, `npm test`, `make test-sql`, `make test-tools`, `make verify-source`, `make verify-release` | Passed; 34 unit, 12 SQLite and 62 tool tests |
+| `make build-native` on macOS arm64 | Passed: release binary with version 1.0.0 |
+| `cargo audit` | No known vulnerabilities; 463 crates scanned |
+
+Left as it is: a guide with a DOCTYPE is refused, because the XML parser accepts no DTD; a guide that fails stops the whole import of its source; a channel with more than 32 variants stops it too.
+
+Not executed: a real phone, Fire TV or other device; Windows and Linux; the started Mac app; a screen reader.
+
 ## Defects found by this verification
 
 Running the real toolchain for the first time exposed defects that are now fixed and covered:
