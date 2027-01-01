@@ -16,6 +16,7 @@ import { Modal } from './components/Modal';
 import { Shell } from './components/Shell';
 import { api, errorMessage, isPreview } from './lib/bridge';
 import type { Text } from './lib/i18n/catalog';
+import { leavePage } from './lib/navigation';
 import ChannelsPage from './pages/ChannelsPage';
 import { useI18n } from './store/language';
 import { useUiStore } from './store/ui';
@@ -93,18 +94,7 @@ function NavigationLifecycle() {
         return;
       }
       if (location.pathname === '/channels') setExit(true);
-      else if (location.pathname.startsWith('/play/')) {
-        const returnTo: unknown = location.state?.returnTo;
-        navigate(
-          typeof returnTo === 'string' &&
-            ['/channels', '/guide', '/favorites', '/countries'].includes(returnTo)
-            ? returnTo
-            : '/channels',
-          { replace: true },
-        );
-      } else if (typeof window.history.state?.idx === 'number' && window.history.state.idx > 0)
-        navigate(-1);
-      else navigate('/channels', { replace: true });
+      else leavePage(navigate);
     }
     const keyboard = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !event.defaultPrevented) {
@@ -118,7 +108,7 @@ function NavigationLifecycle() {
       window.removeEventListener('iptv-native-back', back);
       window.removeEventListener('keydown', keyboard);
     };
-  }, [location.pathname, location.state, navigate]);
+  }, [location.pathname, navigate]);
   useEffect(() => {
     const resume = () => {
       if (document.visibilityState === 'visible') invalidate();

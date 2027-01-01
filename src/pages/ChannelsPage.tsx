@@ -1,6 +1,6 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { ChannelArt } from '../components/ChannelArt';
 import { Empty, ErrorNotice, Loading } from '../components/Feedback';
 import { Filters, NoMatches, useFiltered } from '../components/Filters';
@@ -30,7 +30,6 @@ export default function ChannelsPage({ favoritesOnly = false }: { favoritesOnly?
   const columns = useColumns(viewport, 210, 150);
   useScrollbarSpace(viewport);
   const navigate = useNavigate();
-  const location = useLocation();
   const [action, setAction] = useState<Channel | null>(null);
   const [actionError, setActionError] = useState<Text | null>(null);
   const [saving, setSaving] = useState(false);
@@ -90,9 +89,7 @@ export default function ChannelsPage({ favoritesOnly = false }: { favoritesOnly?
   const filtered = useFiltered();
   const none = catalogue.ready && !catalogue.total && !catalogue.error;
   const play = (channel: Channel) =>
-    navigate(`/play/${channel.id}`, {
-      state: { returnTo: location.pathname, variants: channel.variants },
-    });
+    navigate(`/play/${channel.id}`, { state: { variants: channel.variants } });
   const openActions = (index = focus.selected) => {
     const channel = catalogue.pager.at(index);
     if (channel) {

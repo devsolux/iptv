@@ -13,11 +13,11 @@ import { Icon } from '../components/Icon';
 import { dpadScope } from '../hooks/useDpadScope';
 import { usePlayer } from '../hooks/usePlayer';
 import type { Text } from '../lib/i18n/catalog';
+import { leavePage } from '../lib/navigation';
 import { useI18n } from '../store/language';
 
 const IDLE_MS = 3200;
 const NOTICE_MS = 5000;
-const RETURN_TARGETS = ['/channels', '/guide', '/favorites', '/countries'];
 
 export default function PlayerPage() {
   const { t, text, number, dir } = useI18n();
@@ -42,15 +42,9 @@ export default function PlayerPage() {
   const [fullscreen, setFullscreen] = useState(false);
   const [idle, setIdle] = useState(false);
   const idleTimer = useRef<number | null>(null);
-  const routeState = location.state as { returnTo?: unknown; variants?: unknown } | null;
-  const returnTo =
-    typeof routeState?.returnTo === 'string' && RETURN_TARGETS.includes(routeState.returnTo)
-      ? routeState.returnTo
-      : '/channels';
+  const routeState = location.state as { variants?: unknown } | null;
   const knownVariants = typeof routeState?.variants === 'number' ? routeState.variants : 0;
-  const back = useCallback(() => {
-    navigate(returnTo, { replace: true });
-  }, [navigate, returnTo]);
+  const back = useCallback(() => leavePage(navigate), [navigate]);
   const player = usePlayer(video, channelId, variant, back);
   const variants = player.session?.variants ?? knownVariants;
 

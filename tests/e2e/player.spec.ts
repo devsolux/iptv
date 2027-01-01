@@ -140,3 +140,17 @@ test('the volume comes back after the slider was at zero', async ({ page }) => {
   await page.getByRole('button', { name: 'Unmute' }).click();
   await expect(slider).toHaveValue('0.4');
 });
+test('one Back leaves the guide, however many channels were watched from it', async ({ page }) => {
+  await nativeStreams(page, 1, [0]);
+  await page.goto('/');
+  await page.getByRole('link', { name: 'TV guide' }).click();
+  for (let channel = 0; channel < 3; channel++) {
+    await page.locator('.guide-channel').nth(channel).click();
+    await expect(page.locator('#player-focus')).toBeEnabled();
+    await page.getByRole('button', { name: 'Back', exact: true }).click();
+    await expect(page).toHaveURL(/#\/guide$/);
+  }
+  await expect(page.locator('.guide-row').first()).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page).toHaveURL(/#\/channels$/);
+});

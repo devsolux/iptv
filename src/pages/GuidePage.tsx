@@ -1,6 +1,6 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router';
+import { useNavigate } from 'react-router';
 import { ChannelArt } from '../components/ChannelArt';
 import { Empty, ErrorNotice, Loading } from '../components/Feedback';
 import { Filters, NoMatches, useFiltered } from '../components/Filters';
@@ -38,7 +38,6 @@ export default function GuidePage() {
   const viewport = useRef<HTMLElement>(null);
   useScrollbarSpace(viewport);
   const navigate = useNavigate();
-  const location = useLocation();
   const [start, setStart] = useState(initialStart);
   const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
   const [programmes, setProgrammes] = useState<Programme[]>([]);
@@ -156,9 +155,7 @@ export default function GuidePage() {
     },
   });
   function play(channel: Channel) {
-    navigate(`/play/${channel.id}`, {
-      state: { returnTo: location.pathname, variants: channel.variants },
-    });
+    navigate(`/play/${channel.id}`, { state: { variants: channel.variants } });
   }
   function moveWindow(direction: number) {
     const next = start + direction * length;
