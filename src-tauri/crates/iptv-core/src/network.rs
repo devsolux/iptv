@@ -1,5 +1,6 @@
 use crate::{
     error::{Error, Result},
+    limits::longer_than,
     models::SourceInput,
 };
 use reqwest::{
@@ -259,7 +260,8 @@ fn check_ip(address: IpAddr, allow_lan: bool) -> Result<()> {
 }
 
 pub fn validate_source(source: &SourceInput) -> Result<()> {
-    if source.name.trim().is_empty() || source.name.len() > 128 || source.epg_urls.len() > 4 {
+    if source.name.trim().is_empty() || longer_than(&source.name, 128) || source.epg_urls.len() > 4
+    {
         return Err(Error::Invalid(
             "Use a source name and at most four EPG URLs.",
         ));

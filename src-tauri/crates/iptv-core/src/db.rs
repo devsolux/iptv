@@ -1,5 +1,6 @@
 use crate::{
     error::{Error, Result},
+    limits::longer_than,
     models::*,
     vault::Vault,
 };
@@ -173,7 +174,7 @@ impl Database {
         if query.limit == 0
             || query.limit > 120
             || query.offset > 2_000_000
-            || query.search.len() > 256
+            || longer_than(&query.search, 256)
             || query.group.as_ref().is_some_and(|v| v.len() > 512)
         {
             return Err(Error::Limit);
@@ -268,7 +269,7 @@ impl Database {
     }
     pub fn locate(&self, query: &ChannelQuery, id: &str) -> Result<ChannelLocation> {
         valid_id(id)?;
-        if query.search.len() > 256 || query.group.as_ref().is_some_and(|v| v.len() > 512) {
+        if longer_than(&query.search, 256) || query.group.as_ref().is_some_and(|v| v.len() > 512) {
             return Err(Error::Limit);
         }
         let mut connection = self.connect()?;

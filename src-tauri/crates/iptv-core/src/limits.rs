@@ -13,6 +13,12 @@ pub const MAX_XML_BYTES: u64 = 256 * 1024 * 1024;
 pub const MAX_JSON_BYTES: u64 = 64 * 1024 * 1024;
 pub const MAX_MANIFEST_BYTES: usize = 2 * 1024 * 1024;
 
+/// Limits of typed text count as the interface and its contracts do. Bytes would allow someone
+/// writing Arabic or Turkish only half as much.
+pub fn longer_than(text: &str, units: usize) -> bool {
+    text.encode_utf16().count() > units
+}
+
 pub struct LimitedRead<R> {
     inner: R,
     remaining: u64,

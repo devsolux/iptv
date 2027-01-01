@@ -1126,6 +1126,12 @@ fn aggregator_sources_allow_public_hosts_but_keep_every_address_protection() {
     );
     assert!(NetworkPolicy::public("http://iptv-org.github.io/api").is_err());
     assert!(iptv_core::network::validate_source(&source).is_ok());
+    // The form accepts 128 characters in every alphabet, not 128 bytes.
+    let mut named = source.clone();
+    named.name = "ق".repeat(128);
+    assert!(iptv_core::network::validate_source(&named).is_ok());
+    named.name.push('x');
+    assert!(iptv_core::network::validate_source(&named).is_err());
     let mut lan = source.clone();
     lan.allow_lan = true;
     assert!(iptv_core::network::validate_source(&lan).is_err());
