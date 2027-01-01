@@ -236,7 +236,8 @@ upgrade workflow and how to verify and record it. Every change keeps these rules
     `ERROR_CODE_BEHIND_LIVE_WINDOW` and reconnects within the same bound.
 21. **WebView floor.** Keep the frontend within Chromium 84: no `:has()`, `inset`, `backdrop-filter`
     or `Array.prototype.at` in own code, and keep `build.target` in `vite.config.ts` at
-    `chrome84`/`safari14`. See `docs/COMPATIBILITY.md` before using a newer platform feature.
+    `chrome84`/`safari14`. `:focus-visible` is the exception: `visibleFocus` there adds `:focus` for
+    Chromium 84 and 85. See `docs/COMPATIBILITY.md` before using a newer platform feature.
 
 22. **Languages.** Every text the application shows is a key in `src/lib/i18n/en.ts` with a translation
     in all five other catalogs; `tests/unit/i18n.test.ts` fails for a missing or unused key, other
