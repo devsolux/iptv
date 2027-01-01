@@ -153,7 +153,7 @@ Do not rename the repository or move it to another account. Every signature cont
 
 ## New start at 1.0.0
 
-IPTV starts again with version 1.0.0. The owner removes every release and tag from before once, and only then the new tag `v1.0.0` is possible: until then `make release-check` refuses the version. For this one time the rules "a tag is never used again" and "a published release is never changed" do not apply. From the new `v1.0.0` on they apply again without exception. Only if its first run fails before anything was published, and the code has to change, the owner may delete `v1.0.0` and set it again.
+IPTV started again with version 1.0.0, published on January 1, 2027. The owner had removed every release and tag from before. That was the only exception from the rules "a tag is never used again" and "a published release is never changed". It is over: both apply to `v1.0.0` and every later version.
 
 **People with a copy from before** remove it once, because SoluxHub never replaces an app with the same or a lower version:
 
@@ -169,7 +169,7 @@ Sources, favorites and settings stay. IPTV keeps them outside the app, in the fo
 
 **Later**, when it is possible:
 
-- Protect the tags `v*` on GitHub. Before the old ones are gone this would block their removal.
+- Protect the tags `v*` on GitHub. The old ones are gone, so nothing has to be removed any more.
 - Use Studio's download address in the README and in the release text. It does not answer yet.
 - Say in the README how to get SoluxHub, as soon as everybody can.
 

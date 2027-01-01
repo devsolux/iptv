@@ -771,6 +771,29 @@ Left as it is: a guide with a DOCTYPE is refused, because the XML parser accepts
 
 Not executed: a real phone, Fire TV or other device; Windows and Linux; the started Mac app; a screen reader.
 
+## Release 1.0.0 (January 1, 2027)
+
+The first runs of `release.yml` on GitHub. Three dry runs on `main` came first. Each of them failed, none for a defect of the app:
+
+| Found by a dry run | Now |
+| --- | --- |
+| Both Windows builds stopped at once: Git for Windows had written CRLF, and the version check found no version in `Cargo.lock` | `.gitattributes` gives every system the same bytes; a test checks out a file the Windows way |
+| The start test on Fedora: quay.io no longer had the pinned image | The image comes from the official Docker images |
+| The start test on Arm: the registry refused downloads with "too many requests" | The images load one after the other, with up to three more attempts |
+
+The tag was set before a dry run had passed completely. The last fix had run only on macOS, in Docker, where the finished Arm AppImage started on all three distributions. The run of the tag was the first one that reached `collect`, `sign` and `publish`.
+
+| Check | Result |
+| --- | --- |
+| `make release-check` on the commit of the tag, `e6cd231` | Passed; 58 Rust, 34 unit, 59 browser, 12 SQLite and 63 tool tests, no finding of the scanners and audits, no outdated dependency |
+| Release run 53156518696 (tag `v1.0.0`) | Every job passed: six builds; both packed Mac apps started; both Windows installers installed, updated, started and removed the app; both AppImages started on Debian, Fedora and AlmaLinux; signing and publishing |
+| The published files, downloaded again: `release.mjs files --signed`, `SHA256SUMS` | 18 files are complete, every checksum is right |
+| `cosign verify-blob` with the workflow, the tag and the commit | Passed for the 8 packages and `SHA256SUMS` |
+
+The Mac app has an ad-hoc signature and is not notarized, and the Windows installers have no Authenticode signature, because `signing` holds no certificate. The release text says so.
+
+Not executed: Developer ID signing, notarization and Azure signing; installing through SoluxHub; playback in the published packages; Android, which is built by hand and not part of this release.
+
 ## Defects found by this verification
 
 Running the real toolchain for the first time exposed defects that are now fixed and covered:
@@ -785,7 +808,7 @@ Running the real toolchain for the first time exposed defects that are now fixed
 
 ## Not executed / not established
 
-Signed Android packages and installing them on a device; macOS Developer ID signing and notarization, Windows Authenticode and the Windows installers (the `signing` environment holds no credentials, and `release.yml` has not run on GitHub yet); real streaming, decoder and hardware-acceleration behavior; Fire OS 6/7/8 devices, 60 fps, memory, thermal and long-session behavior; dependency license review.
+Signed Android packages and installing them on a device; macOS Developer ID signing and notarization and Windows Authenticode (the `signing` environment holds no credentials); real streaming, decoder and hardware-acceleration behavior; Fire OS 6/7/8 devices, 60 fps, memory, thermal and long-session behavior; dependency license review.
 
 ## Open items
 
