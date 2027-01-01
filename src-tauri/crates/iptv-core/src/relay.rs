@@ -33,6 +33,7 @@ use uuid::Uuid;
 const MAX_RESOURCES: usize = 16_384;
 /// How long the probe's open response waits for the player's first request of the root.
 const PARK_TTL: Duration = Duration::from_secs(20);
+/// What `detect_kind` looks at. The sync bytes of MPEG-TS alone need four packets.
 const PROBE_BYTES: usize = 4096;
 const PROBE_TIMEOUT: Duration = Duration::from_secs(20);
 
@@ -116,6 +117,27 @@ struct Parked {
     prefix: Vec<u8>,
     stream: ByteStream,
     at: Instant,
+}
+/// Reads the start of a body: enough for `detect_kind`, or all of a shorter one. A slow stream
+/// that already sent something is identified from that.
+async fn read_prefix(stream: &mut ByteStream) -> Result<Vec<u8>> {
+    let mut prefix = Vec::with_capacity(PROBE_BYTES + 16 * 1024);
+    let read = async {
+        while prefix.len() < PROBE_BYTES {
+            match stream.next().await {
+                Some(Ok(chunk)) => prefix.extend_from_slice(&chunk),
+                Some(Err(_)) => return Err(Error::Stream),
+                None => break,
+            }
+        }
+        Ok(())
+    };
+    match tokio::time::timeout(PROBE_TIMEOUT, read).await {
+        Ok(result) => result?,
+        Err(_) if !prefix.is_empty() => {}
+        Err(_) => return Err(Error::Stream),
+    }
+    Ok(prefix)
 }
 struct Session {
     id: String,
@@ -274,23 +296,7 @@ impl Relay {
             .unwrap_or_default()
             .to_owned();
         let mut stream: ByteStream = Box::pin(response.bytes_stream());
-        let mut prefix = Vec::with_capacity(PROBE_BYTES + 16 * 1024);
-        let read = async {
-            while prefix.len() < PROBE_BYTES {
-                match stream.next().await {
-                    Some(Ok(chunk)) => prefix.extend_from_slice(&chunk),
-                    Some(Err(_)) => return Err(Error::Stream),
-                    None => break,
-                }
-            }
-            Ok(())
-        };
-        match tokio::time::timeout(PROBE_TIMEOUT, read).await {
-            Ok(result) => result?,
-            // A slow stream that already sent something is still identified from that prefix.
-            Err(_) if !prefix.is_empty() => {}
-            Err(_) => return Err(Error::Stream),
-        }
+        let prefix = read_prefix(&mut stream).await?;
         let kind = detect_kind(&prefix, &content_type, &[root.path(), final_url.path()]);
         let namespace = Uuid::new_v4();
         let (cancel, _) = watch::channel(false);
@@ -638,8 +644,8 @@ async fn dispatch(
     } else {
         None
     };
-    let (status, final_url, upstream_headers, prefix, remainder, incoming) = loop {
-        let (status, final_url, upstream_headers, mut prefix, mut incoming) = match parked.take() {
+    let (status, final_url, upstream_headers, prefix, incoming) = loop {
+        let (status, final_url, upstream_headers, prefix, incoming) = match parked.take() {
             Some(parked) => (
                 StatusCode::from_u16(parked.status).map_err(|_| Error::Network)?,
                 parked.final_url,
@@ -656,37 +662,18 @@ async fn dispatch(
                     StatusCode::from_u16(upstream.status().as_u16()).map_err(|_| Error::Network)?;
                 let final_url = upstream.url().clone();
                 let upstream_headers = upstream.headers().clone();
-                let incoming: ByteStream = Box::pin(upstream.bytes_stream());
-                (
-                    status,
-                    final_url,
-                    upstream_headers,
-                    Vec::with_capacity(512),
-                    incoming,
-                )
+                let mut incoming: ByteStream = Box::pin(upstream.bytes_stream());
+                let prefix = if status.is_success() {
+                    tokio::select! {
+                        _ = cancellation.changed() => return Err(Error::Cancelled),
+                        value = read_prefix(&mut incoming) => value?,
+                    }
+                } else {
+                    vec![]
+                };
+                (status, final_url, upstream_headers, prefix, incoming)
             }
         };
-        let mut remainder = None;
-        if status.is_success() {
-            while prefix.len() < 512 {
-                let next = tokio::select! {
-                    _ = cancellation.changed() => return Err(Error::Cancelled),
-                    value = incoming.next() => value,
-                };
-                match next {
-                    Some(Ok(bytes)) => {
-                        let n = bytes.len().min(512 - prefix.len());
-                        prefix.extend_from_slice(&bytes[..n]);
-                        if n < bytes.len() {
-                            remainder = Some(bytes.slice(n..));
-                            break;
-                        }
-                    }
-                    Some(Err(_)) => return Err(Error::Network),
-                    None => break,
-                }
-            }
-        }
         let content_type = upstream_headers
             .get("content-type")
             .and_then(|v| v.to_str().ok())
@@ -701,14 +688,7 @@ async fn dispatch(
             attempt_range = None;
             continue;
         }
-        break (
-            status,
-            final_url,
-            upstream_headers,
-            prefix,
-            remainder,
-            incoming,
-        );
+        break (status, final_url, upstream_headers, prefix, incoming);
     };
     let content_type = upstream_headers
         .get("content-type")
@@ -717,9 +697,8 @@ async fn dispatch(
     // The same rule as the probe: a `.m3u8` address that serves MPEG-TS is media, not a playlist.
     let kind = detect_kind(&prefix, content_type, &[final_url.path()]);
     let (hls, dash) = (kind == "hls", kind == "dash");
-    let buffered =
-        std::iter::once(Ok::<Bytes, reqwest::Error>(Bytes::from(prefix))).chain(remainder.map(Ok));
-    let mut stream = futures_util::stream::iter(buffered).chain(incoming);
+    let buffered = Ok::<Bytes, reqwest::Error>(Bytes::from(prefix));
+    let mut stream = futures_util::stream::iter([buffered]).chain(incoming);
     let mut response = if (hls || dash) && status.is_success() {
         let manifest_type = HeaderValue::from_static(if hls {
             "application/vnd.apple.mpegurl"
@@ -914,6 +893,31 @@ mod tests {
         let mut damaged = gzip(playlist.as_bytes());
         damaged.truncate(12);
         assert!(matches!(manifest_text(damaged), Err(Error::Unsupported)));
+    }
+
+    #[tokio::test]
+    async fn every_response_is_classified_from_as_many_bytes_as_the_probe_reads() {
+        let kind = async |body: Vec<u8>, content_type: &str| {
+            let chunks: Vec<_> = body
+                .chunks(200)
+                .map(|chunk| Ok(Bytes::copy_from_slice(chunk)))
+                .collect();
+            let mut stream: ByteStream = Box::pin(futures_util::stream::iter(chunks));
+            let prefix = read_prefix(&mut stream).await.unwrap();
+            // Nothing is lost between the prefix and the rest of the stream.
+            let rest: Vec<_> = stream.map(|chunk| chunk.unwrap()).collect().await;
+            assert_eq!([prefix.as_slice(), &rest.concat()].concat(), body);
+            detect_kind(&prefix, content_type, &["/live/channel.m3u8"])
+        };
+        // Joined in the middle of a packet: the fourth sync byte follows after 512 bytes.
+        let mut packet = [0u8; 188];
+        packet[0] = 0x47;
+        let ts = packet.repeat(40)[100..].to_vec();
+        assert_eq!(kind(ts, "application/vnd.apple.mpegurl").await, "mpegts");
+        let comment = format!("<?xml version=\"1.0\"?><!--{}--><MPD/>", "x".repeat(1000));
+        assert_eq!(kind(comment.into(), "text/xml").await, "dash");
+        let short = b"#EXTM3U\n#EXTINF:4,\n1.ts\n".to_vec();
+        assert_eq!(kind(short, "text/plain").await, "hls");
     }
 
     #[test]
