@@ -22,6 +22,15 @@ trap 'docker rm -f $(cat "$work"/*.container 2>/dev/null) >/dev/null 2>&1 || :
 
 window() { wmctrl -lx 2>/dev/null | awk -v id="$app_id" 'index($3, id) { print $1; exit }'; }
 
+# A registry refuses too many requests at once: one image after the other, and again after a pause.
+# If that does not help, "docker run" tries it once more and reports the reason.
+pull() {
+  for pause in 5 15 45; do
+    if docker pull -q "$1" >/dev/null; then return; fi
+    sleep "$pause"
+  done
+}
+
 # Every distribution gets its own display, so that they can run at the same time.
 start() {
   Xvfb -displayfd 3 -screen 0 1280x800x24 -ac -nolisten tcp 3>"$2.display" 2>/dev/null &
@@ -77,6 +86,7 @@ number=0
 jobs=
 for image in "$@"; do
   number=$((number + 1))
+  pull "$image"
   start "$image" "$work/$number" >"$work/$number.log" 2>&1 &
   jobs="$jobs $!"
 done
