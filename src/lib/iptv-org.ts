@@ -39,6 +39,7 @@ export interface IptvOrgFormValues {
   apiBase: string;
   playlistBase: string;
 }
+const DEFAULT_HOURS = 24;
 export const defaultIptvOrgValues: IptvOrgFormValues = {
   method: 'playlist',
   countries: '',
@@ -59,7 +60,7 @@ export const defaultIptvOrgValues: IptvOrgFormValues = {
   groupBy: 'country-category',
   includeEveryAlternativeStream: true,
   emitVlcHttpOptions: true,
-  refreshHours: '24',
+  refreshHours: String(DEFAULT_HOURS),
   aliases: 'GB=UK',
   apiBase: '',
   playlistBase: '',
@@ -195,7 +196,8 @@ const refuse = (key: MessageKey, code?: string): IptvOrgBuild => ({
 export function buildIptvOrgConfig(values: IptvOrgFormValues): IptvOrgBuild {
   const aliases = parseAliases(values.aliases);
   if (!aliases) return refuse('org.errorAliases');
-  const hours = Number(values.refreshHours.trim());
+  // The form shows the hours only for a selection; otherwise nobody could correct them.
+  const hours = values.method === 'catalogue' ? Number(values.refreshHours.trim()) : DEFAULT_HOURS;
   if (!Number.isInteger(hours) || hours < 1 || hours > 168) return refuse('validation.hours');
   const apiBase = values.apiBase.trim();
   const playlistBase = values.playlistBase.trim();

@@ -99,4 +99,12 @@ test('the catalogue method requires countries and normalizes codes before IPC', 
     const result = buildIptvOrgConfig({ ...defaultIptvOrgValues, method: 'catalogue', ...broken });
     assert.ok(!result.ok, JSON.stringify(broken));
   }
+  // Official playlists have no hours field, so what a selection left there must not block them.
+  const official = buildIptvOrgConfig({
+    ...defaultIptvOrgValues,
+    method: 'playlist',
+    countries: 'DE',
+    refreshHours: '',
+  });
+  assert.ok(official.ok && official.config.cache.metadataRefreshHours === 24);
 });
