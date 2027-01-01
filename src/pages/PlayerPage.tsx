@@ -16,6 +16,7 @@ import type { Text } from '../lib/i18n/catalog';
 import { useI18n } from '../store/language';
 
 const IDLE_MS = 3200;
+const NOTICE_MS = 5000;
 const RETURN_TARGETS = ['/channels', '/guide', '/favorites', '/countries'];
 
 export default function PlayerPage() {
@@ -55,7 +56,8 @@ export default function PlayerPage() {
 
   // A stream that never started is retried on the next untried variant before giving up.
   useEffect(() => {
-    if (player.phase !== 'error' || !player.startFailed) return;
+    // Right after a change the state still describes the variant before it.
+    if (player.variant !== variant || player.phase !== 'error' || !player.startFailed) return;
     const next = Array.from({ length: variants }, (_, index) => index).find(
       (index) => !tried.current.has(index),
     );
@@ -66,7 +68,7 @@ export default function PlayerPage() {
       params: { from: variant + 1, to: next + 1, total: variants },
     });
     setVariant(next);
-  }, [player.phase, player.startFailed, variants, variant]);
+  }, [player.variant, player.phase, player.startFailed, variants, variant]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: channelId is the reset trigger for the fallback state.
   useEffect(() => {
     tried.current = new Set([0]);
@@ -76,6 +78,11 @@ export default function PlayerPage() {
   useEffect(() => {
     if (player.phase === 'playing') setNotice(null);
   }, [player.phase]);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(null), NOTICE_MS);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
 
   const wake = useCallback(() => {
     setIdle(false);
@@ -93,9 +100,14 @@ export default function PlayerPage() {
     document.addEventListener('fullscreenchange', sync);
     return () => document.removeEventListener('fullscreenchange', sync);
   }, []);
+  // Keys only reach the player while something in it has the focus. The play button cannot take
+  // it before a stream is open or after it failed; then the message offers what to do.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new phase or session enables, disables or removes the buttons.
   useEffect(() => {
-    surface.current?.querySelector<HTMLElement>('#player-focus')?.focus();
-  }, []);
+    const prompt = surface.current?.querySelector<HTMLElement>('.player-message button');
+    if (prompt) prompt.focus();
+    else focusControls();
+  }, [player.phase, player.session]);
 
   const hideable = player.phase === 'playing' || player.phase === 'buffering';
   const chromeHidden = idle && hideable;
@@ -104,7 +116,7 @@ export default function PlayerPage() {
   const dvrWindow = position.seekableEnd - position.seekableStart;
   const dvr = player.live && dvrWindow > 60;
   const vod = !player.live && position.duration > 0;
-  const behind = player.live && position.seekableEnd - position.current > 12;
+  const behind = player.live && position.liveEdge - position.current > position.liveSlack;
   const played = vod ? position.current : Math.max(0, position.current - position.seekableStart);
   const title = player.session?.title ?? t('player.openingChannel');
 
@@ -118,7 +130,7 @@ export default function PlayerPage() {
   }
   function focusControls() {
     const active = document.activeElement;
-    if (!surface.current?.contains(active) || active === surface.current)
+    if (!surface.current?.contains(active) || active?.matches('section, :disabled'))
       surface.current?.querySelector<HTMLElement>('#player-focus')?.focus();
   }
   function keyDown(event: KeyboardEvent<HTMLElement>) {
@@ -135,7 +147,9 @@ export default function PlayerPage() {
       return;
     }
     wake();
-    if ((event.key === ' ' || event.key === 'MediaPlayPause') && !inField) {
+    // Space belongs to the button that has the focus; the play button is one of them.
+    const press = event.key === ' ' && !inField && !(target instanceof HTMLButtonElement);
+    if (press || (event.key === 'MediaPlayPause' && !inField)) {
       event.preventDefault();
       player.toggle();
     } else if (event.key === 'MediaPlay') {
@@ -377,7 +391,7 @@ export default function PlayerPage() {
                     : player.live
                       ? behind
                         ? t('player.behind', {
-                            time: clock(position.seekableEnd - position.current),
+                            time: clock(position.liveEdge - position.current),
                           })
                         : t('player.atLive')
                       : ''}

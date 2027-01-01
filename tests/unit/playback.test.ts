@@ -57,16 +57,16 @@ test('media element errors keep distinct messages', () => {
 });
 
 test('reconnection is bounded per sliding window', () => {
-  const budget = new ReconnectBudget(3, 1000);
-  assert.ok(budget.take(0));
-  assert.ok(budget.take(100));
-  assert.ok(budget.take(200));
-  assert.ok(!budget.take(300));
+  const budget = new ReconnectBudget([0, 30, 90], 1000);
+  assert.equal(budget.take(0), 0);
+  assert.equal(budget.take(100), 30);
+  assert.equal(budget.take(200), 90);
+  assert.equal(budget.take(300), null);
   // Attempts older than the window no longer count.
-  assert.ok(budget.take(1050));
-  assert.ok(!budget.take(1060));
+  assert.equal(budget.take(1050), 90);
+  assert.equal(budget.take(1060), null);
   budget.reset();
-  assert.ok(budget.take(1060));
+  assert.equal(budget.take(1060), 0);
 });
 
 test('a continuous live stream without an end has no window to seek in', () => {

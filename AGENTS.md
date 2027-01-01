@@ -232,8 +232,8 @@ upgrade workflow and how to verify and record it. Every change keeps these rules
     (dependency-free, unit tested). dash.js clock, subtitle and pruning errors (16, 33, 21) are not
     fatal. A stream that never played fails so `PlayerPage` can try the next variant; one that
     played and dropped reconnects through a fresh relay session within `ReconnectBudget` (three
-    per two minutes). The Android plugin rejoins the live edge on `ERROR_CODE_BEHIND_LIVE_WINDOW`
-    and reconnects within the same bound.
+    per two minutes, after 0, 3 and 9 seconds). The Android plugin rejoins the live edge on
+    `ERROR_CODE_BEHIND_LIVE_WINDOW` and reconnects within the same bound.
 21. **WebView floor.** Keep the frontend within Chromium 84: no `:has()`, `inset`, `backdrop-filter`
     or `Array.prototype.at` in own code, and keep `build.target` in `vite.config.ts` at
     `chrome84`/`safari14`. See `docs/COMPATIBILITY.md` before using a newer platform feature.

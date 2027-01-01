@@ -93,23 +93,26 @@ export function seekableWindow(
 }
 
 /**
- * Bounds automatic reconnection of a stream that was playing: at most `limit` attempts per
- * sliding `windowMs`, so a stream that drops now and then keeps recovering while one that
- * fails repeatedly surfaces its error.
+ * Bounds automatic reconnection of a stream that was playing: one attempt per entry of `delays`
+ * in a sliding `windowMs`, so a stream that drops now and then keeps recovering while one that
+ * fails repeatedly surfaces its error. The first attempt is immediate, because many hosts close
+ * live connections regularly; the others give a short outage time to end.
  */
 export class ReconnectBudget {
   private attempts: number[] = [];
-  private readonly limit: number;
+  private readonly delays: readonly number[];
   private readonly windowMs: number;
-  constructor(limit = 3, windowMs = 120_000) {
-    this.limit = limit;
+  constructor(delays: readonly number[] = [0, 3_000, 9_000], windowMs = 120_000) {
+    this.delays = delays;
     this.windowMs = windowMs;
   }
-  take(now: number): boolean {
+  /** Milliseconds to wait before the next attempt, or `null` when none is left. */
+  take(now: number): number | null {
     this.attempts = this.attempts.filter((time) => now - time < this.windowMs);
-    if (this.attempts.length >= this.limit) return false;
+    const delay = this.delays[this.attempts.length];
+    if (delay === undefined) return null;
     this.attempts.push(now);
-    return true;
+    return delay;
   }
   reset() {
     this.attempts = [];
