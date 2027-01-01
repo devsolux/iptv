@@ -1,6 +1,6 @@
 import { IonContent, IonPage } from '@ionic/react';
 import { useEffect, useState } from 'react';
-import { NavLink, Outlet } from 'react-router';
+import { NavLink, Outlet, useLocation } from 'react-router';
 import { dpadScope, readingKey } from '../hooks/useDpadScope';
 import { isPreview } from '../lib/bridge';
 import { useI18n } from '../store/language';
@@ -42,9 +42,11 @@ export function Shell() {
   const [settings, setSettings] = useState(false);
   const version = useUiStore((state) => state.status?.version);
   const setAbout = useUiStore((state) => state.setAbout);
+  const { pathname } = useLocation();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another page is the trigger; what had the focus may be gone with the last one.
   useEffect(() => {
-    focusNavigation();
-  }, []);
+    if (document.activeElement === document.body) focusNavigation();
+  }, [pathname]);
   return (
     <IonPage>
       <IonContent scrollY={false} className="shell-content">

@@ -3,7 +3,8 @@ import { ErrorNotice } from '../components/Feedback';
 import { Icon } from '../components/Icon';
 import { IptvOrgFields } from '../components/IptvOrgFields';
 import { Modal } from '../components/Modal';
-import { dpadScope } from '../hooks/useDpadScope';
+import { focusNavigation, focusPageStart } from '../components/Shell';
+import { dpadScope, leavesPage } from '../hooks/useDpadScope';
 import { api, BridgeError, errorMessage, isPreview } from '../lib/bridge';
 import type { IptvOrgCatalog, Job, Source, SourceInput } from '../lib/contracts';
 import type { MessageKey, Text } from '../lib/i18n/catalog';
@@ -37,11 +38,14 @@ export default function SourcesPage() {
   const [sources, setSources] = useState<Source[]>([]);
   const [jobs, setJobs] = useState<Job[]>([]);
   const [error, setError] = useState<Text | null>(null);
+  const [pollError, setPollError] = useState<Text | null>(null);
   const [saving, setSaving] = useState(false);
   const [remove, setRemove] = useState<Source | null>(null);
   const [removeError, setRemoveError] = useState<Text | null>(null);
   const [refresh, setRefresh] = useState(0);
   const form = useRef<HTMLFormElement>(null);
+  /** The control with the focus, kept while the page itself takes it away. */
+  const focused = useRef<HTMLElement | null>(null);
   const [kind, setKind] = useState<'m3u' | 'iptv-org'>('m3u');
   const [org, setOrg] = useState<IptvOrgFormValues>(defaultIptvOrgValues);
   const [catalog, setCatalog] = useState<IptvOrgCatalog | null>(null);
@@ -70,9 +74,10 @@ export default function SourcesPage() {
         if (active) {
           setSources(sources);
           setJobs(jobs);
+          setPollError(null);
         }
       } catch (error) {
-        if (active) setError(errorMessage(error));
+        if (active) setPollError(errorMessage(error));
       } finally {
         pending = false;
       }
@@ -175,6 +180,13 @@ export default function SourcesPage() {
       setSaving(false);
     }
   }
+  // A source is removed together with its buttons, and saving disables the one that was pressed.
+  useEffect(() => {
+    const last = focused.current;
+    if (!last || document.activeElement !== document.body) return;
+    if (!last.isConnected) focusPageStart();
+    else if (!last.matches(':disabled')) last.focus({ preventScroll: true });
+  });
   // The WebView would explain a refused field in its own language.
   function explain(event: SyntheticEvent<HTMLFormElement>) {
     const field = event.target as Field;
@@ -185,7 +197,19 @@ export default function SourcesPage() {
     <section
       className="page sources-page scroll-page"
       aria-labelledby="sources-title"
-      onKeyDown={dpadScope}
+      onFocus={(event) => {
+        focused.current = event.target;
+      }}
+      onBlur={(event) => {
+        // A click beside the controls gives the focus up on purpose.
+        if (event.target.isConnected && !event.target.matches(':disabled')) focused.current = null;
+      }}
+      onKeyDown={(event) => {
+        if (leavesPage(event)) {
+          event.preventDefault();
+          focusNavigation();
+        } else dpadScope(event);
+      }}
     >
       <header className="page-heading">
         <div>
@@ -193,11 +217,12 @@ export default function SourcesPage() {
           <p className="muted">{t('sources.hint')}</p>
         </div>
       </header>
-      {error && (
+      {(error ?? pollError) && (
         <ErrorNotice
-          message={error}
+          message={(error ?? pollError) as Text}
           onRetry={() => {
             setError(null);
+            setPollError(null);
             setRefresh((n) => n + 1);
           }}
         />

@@ -1,5 +1,5 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type FocusEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { ChannelArt } from '../components/ChannelArt';
 import { Empty, ErrorNotice, Loading } from '../components/Feedback';
@@ -47,6 +47,8 @@ export default function GuidePage() {
   const selected = useRef(selection);
   selected.current = selection;
   const pending = useRef(false);
+  /** The focused button, also after a refresh or another time window has replaced it. */
+  const focused = useRef<HTMLButtonElement | null>(null);
   const buttons = useRef(new Map<string, HTMLButtonElement>());
   const virtual = useVirtualizer({
     count: catalogue.total,
@@ -128,7 +130,13 @@ export default function GuidePage() {
   };
   // biome-ignore lint/correctness/useExhaustiveDependencies: loaded pages and scrolled rows may mount the button to focus.
   useLayoutEffect(() => {
-    if (!pending.current || guideLoading) return;
+    if (focused.current && !focused.current.isConnected) {
+      focused.current = null;
+      if (document.activeElement === document.body)
+        viewport.current?.focus({ preventScroll: true });
+    }
+    const held = !focused.current && document.activeElement === viewport.current;
+    if (!(pending.current || held) || guideLoading) return;
     const channel = catalogue.pager.at(selection.index);
     if (!channel) return;
     const programme = nearestAtTime(
@@ -148,7 +156,8 @@ export default function GuidePage() {
       if (element) buttons.current.set(key, element);
       else buttons.current.delete(key);
     },
-    onFocus: () => {
+    onFocus: (event: FocusEvent<HTMLButtonElement>) => {
+      focused.current = event.currentTarget;
       const value = { index, time: pending.current ? selected.current.time : time, header };
       selected.current = value;
       setSelection(value);
@@ -162,6 +171,7 @@ export default function GuidePage() {
     if (next < now - 86400 || next > now + 14 * 86400) return;
     setStart(next);
     setProgrammes([]);
+    setGuideLoading(true); // Nothing to focus yet: the rows show a placeholder until then.
     requestFocus({
       ...selected.current,
       time: direction > 0 ? next : next + length - 1,

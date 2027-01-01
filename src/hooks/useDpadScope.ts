@@ -7,6 +7,21 @@ export function readingKey(event: KeyboardEvent<HTMLElement>): string {
   const row = target.parentElement ?? target;
   return readingArrow(event.key, getComputedStyle(row).direction === 'rtl');
 }
+/** Text fields use Left and Right themselves. */
+const isTyping = (target: EventTarget) =>
+  target instanceof HTMLTextAreaElement ||
+  (target instanceof HTMLInputElement && !['checkbox', 'radio', 'range'].includes(target.type));
+/** Whether this key should leave a page for the sidebar: Left on a control that is the first one. */
+export function leavesPage(event: KeyboardEvent<HTMLElement>): boolean {
+  return (
+    event.target === document.activeElement &&
+    event.target instanceof HTMLElement &&
+    event.currentTarget.querySelector('[data-focus]:not([disabled])') === event.target &&
+    !isTyping(event.target) &&
+    !(event.altKey || event.ctrlKey || event.metaKey) &&
+    readingKey(event) === 'ArrowLeft'
+  );
+}
 /** Linear navigation for bounded toolbars/forms. Grid/guide handlers own their own arrows. */
 export function dpadScope(event: KeyboardEvent<HTMLElement>): void {
   if (

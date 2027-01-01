@@ -20,8 +20,14 @@ export function NoMatches() {
       <p>{t('filters.noMatchHint')}</p>
       <button
         type="button"
+        id="clear-filters"
         data-focus
         className="button primary"
+        onKeyDown={(event) => {
+          if (event.key !== 'ArrowUp' && readingKey(event) !== 'ArrowLeft') return;
+          event.preventDefault();
+          focusPageStart();
+        }}
         onClick={() => {
           const ui = useUiStore.getState();
           ui.setSource(null);
@@ -46,6 +52,11 @@ export function Filters({ onEnterContent }: { onEnterContent: () => void }) {
   const [sources, setSources] = useState<Source[]>([]);
   const [groups, setGroups] = useState<string[]>([]);
   const [error, setError] = useState<Text | null>(null);
+  const enterContent = () => {
+    const clear = document.getElementById('clear-filters');
+    if (clear) clear.focus();
+    else onEnterContent();
+  };
   // biome-ignore lint/correctness/useExhaustiveDependencies: epoch is a refresh trigger, not a value the effect reads.
   useEffect(() => {
     let active = true;
@@ -71,7 +82,7 @@ export function Filters({ onEnterContent }: { onEnterContent: () => void }) {
       onKeyDown={(event) => {
         if (event.key === 'Enter' && event.target instanceof HTMLInputElement) {
           event.preventDefault();
-          onEnterContent();
+          enterContent();
           return;
         }
         dpadScope(event);
@@ -81,7 +92,7 @@ export function Filters({ onEnterContent }: { onEnterContent: () => void }) {
           !(event.target instanceof HTMLInputElement)
         ) {
           event.preventDefault();
-          onEnterContent();
+          enterContent();
         }
         if (
           !event.defaultPrevented &&

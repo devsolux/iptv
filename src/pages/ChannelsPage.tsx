@@ -59,8 +59,13 @@ export default function ChannelsPage({ favoritesOnly = false }: { favoritesOnly?
   useEffect(() => {
     if (catalogue.total) catalogue.pager.wantRange(first * columns, (last + 1) * columns - 1);
   }, [catalogue.pager, catalogue.total, first, last, columns]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: scope is the trigger: another list starts at its first channel.
   useEffect(() => {
-    if (!bookmark) return;
+    // The bookmark is for coming back to the page, not for someone who is still choosing filters.
+    if (!bookmark || document.activeElement?.closest('.filter-panel')) {
+      focus.select(0);
+      return;
+    }
     let active = true;
     void api
       .locate({ ...filters, offset: 0, limit: 1, revision: null }, bookmark.id)
@@ -71,13 +76,11 @@ export default function ChannelsPage({ favoritesOnly = false }: { favoritesOnly?
           catalogue.pager.reset(filters, index);
         }
       })
-      .catch(() => {
-        if (active) pendingRestore.current = 0;
-      });
+      .catch(() => undefined);
     return () => {
       active = false;
     };
-  }, [bookmark, filters, catalogue.pager]);
+  }, [scope, bookmark, filters, catalogue.pager, focus.select]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: each loaded page may make the restored index focusable.
   useEffect(() => {
     if (pendingRestore.current !== null && catalogue.ready && catalogue.total) {

@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 
 test('fixture catalogue remains virtualized and navigates with remote keys', async ({ page }) => {
   await page.goto('/');
@@ -163,4 +163,124 @@ test('phones show two channels per row, a flat country search and a guide with r
   const programme = page.locator('.programme:not(.empty-programme)').nth(1);
   await expect(programme).toBeVisible();
   expect((await programme.boundingBox())?.width).toBeGreaterThan(70);
+});
+/** Refreshes as a window does that becomes visible again, until the focused button is another one. */
+async function refreshAndReplace(page: Page) {
+  await page.evaluate(() => {
+    document.activeElement?.setAttribute('data-before', '');
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await expect(page.locator('[data-before]')).toHaveCount(0);
+}
+test('the guide keeps the focus while it loads another time window or refreshes', async ({
+  page,
+}) => {
+  await page.goto('/#/guide');
+  const programme = page.locator('.programme:not(.empty-programme)').first();
+  await expect(programme).toBeVisible();
+  const shown = await page.locator('.guide-times').innerText();
+  await programme.focus();
+  for (let step = 0; step < 8; step++) await page.keyboard.press('ArrowRight');
+  await expect(page.locator('.guide-times')).not.toHaveText(shown);
+  await expect(page.locator('.programme:focus')).toHaveCount(1);
+  await expect(page.locator('.programme:focus')).not.toHaveClass(/empty-programme/);
+  await refreshAndReplace(page);
+  await expect(page.locator('.programme:focus')).toHaveCount(1);
+});
+test('a refresh gives the focus back to the same channel', async ({ page }) => {
+  await page.goto('/');
+  const card = page.locator('.channel-card[data-channel-index="3"]');
+  await card.focus();
+  await refreshAndReplace(page);
+  await expect(card).toBeFocused();
+  // Scrolling it out of sight and back does not lose it either.
+  const grid = page.getByRole('region', { name: 'Channel grid' });
+  await grid.evaluate((element) => {
+    element.scrollTop = 9000;
+  });
+  await expect(grid).toBeFocused();
+  await grid.evaluate((element) => {
+    element.scrollTop = 0;
+  });
+  await expect(card).toBeFocused();
+});
+test('searching starts at the first result and never takes the focus from the field', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.locator('.channel-card[data-channel-index="3"]').focus();
+  const search = page.getByRole('searchbox', { name: 'Search channels' });
+  await search.fill('1234');
+  await expect(page.locator('.channel-card').first()).toContainText('01234');
+  await search.press('Enter');
+  await expect(page.locator('.channel-card[data-channel-index="0"]')).toBeFocused();
+  await search.fill('');
+  await expect(page.locator('.channel-card').first()).toContainText('00001');
+  // Looking up the remembered channel takes a moment.
+  await page.waitForTimeout(300);
+  await expect(search).toBeFocused();
+});
+test('keys still work after a page opened another one', async ({ page }) => {
+  await page.goto('/#/countries');
+  await page.locator('.country-card').first().focus();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/#\/channels$/);
+  await expect(page.getByRole('link', { name: 'Live TV' })).toBeFocused();
+});
+test('the button that clears filters without a match is reachable with keys', async ({ page }) => {
+  await page.goto('/');
+  const search = page.getByRole('searchbox', { name: 'Search channels' });
+  await search.fill('zzzz');
+  const clear = page.getByRole('button', { name: 'Clear filters' });
+  await expect(clear).toBeVisible();
+  await search.press('Enter');
+  await expect(clear).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(search).toBeFocused();
+});
+test('the sources page keeps the focus while it saves and forgets a failure that is over', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const invoke = async (command: string, args: Record<string, unknown>) => {
+      if (command === 'list_jobs' && Reflect.get(window, 'down'))
+        throw { code: 'DATABASE', message: 'Try again.' };
+      if (command === 'save_source') {
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        return '00000000-0000-4000-8000-000000000002';
+      }
+      if (command === 'refresh_source') return '30000000-0000-4000-8000-000000000001';
+      if (command.startsWith('plugin:')) return null;
+      const preview = '/src/lib/preview.ts';
+      return (await import(preview)).previewCommand(command, args);
+    };
+    Object.assign(window, {
+      down: true,
+      isTauri: true,
+      __TAURI_INTERNALS__: { invoke, transformCallback: () => 0 },
+      __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener: () => undefined },
+    });
+  });
+  await page.goto('/#/sources');
+  await expect(page.getByRole('alert')).toBeVisible();
+  await page.evaluate(() => {
+    Object.assign(window, { down: false });
+  });
+  // The page asks again every 1.5 seconds.
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  const refresh = page.getByRole('article').getByRole('button', { name: 'Refresh' });
+  await refresh.focus();
+  await page.keyboard.press('ArrowLeft');
+  await expect(page.getByRole('link', { name: 'Sources' })).toBeFocused();
+  await page.getByLabel('Source name').fill('Second source');
+  await page.getByLabel('M3U playlist URL').fill('https://provider.example/list.m3u');
+  const save = page.locator('form button[type="submit"]');
+  await save.focus();
+  await page.keyboard.press('Enter');
+  await expect(save).toBeDisabled();
+  await expect(save).toBeEnabled();
+  await expect(save).toBeFocused();
+  // It was saved: the form is empty again.
+  await expect(page.getByLabel('Source name')).toHaveValue('');
+  await expect(page.getByRole('alert')).toHaveCount(0);
 });
