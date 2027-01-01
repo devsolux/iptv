@@ -233,6 +233,12 @@ fn check_ip(address: IpAddr, allow_lan: bool) -> Result<()> {
                 return check_ip(IpAddr::V4(v4), allow_lan);
             }
             let segments = ip.segments();
+            // NAT64 (RFC 6052): how a network without IPv4, as many mobile ones are, reaches an
+            // IPv4 host. The embedded address decides, and it never reaches a private network.
+            if segments[..6] == [0x64, 0xff9b, 0, 0, 0, 0] {
+                let [.., a, b, c, d] = ip.octets();
+                return check_ip(IpAddr::from([a, b, c, d]), false);
+            }
             ip.is_loopback()
                 || ip.is_unspecified()
                 || ip.is_multicast()

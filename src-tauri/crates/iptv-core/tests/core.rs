@@ -280,6 +280,11 @@ fn network_authority_does_not_include_other_hosts_or_metadata_endpoints() {
         "100.64.0.1",
         "::1",
         "fd00::1",
+        "64:ff9b::a9fe:a9fe",
+        "64:ff9b::7f00:1",
+        "64:ff9b::a00:1",
+        "64:ff9b:1::808:808",
+        "2002:808:808::1",
     ] {
         assert!(policy.check_ip(ip.parse().unwrap()).is_err());
     }
@@ -288,6 +293,14 @@ fn network_authority_does_not_include_other_hosts_or_metadata_endpoints() {
     let policy = NetworkPolicy::new(&lan.playlist_url, &lan).unwrap();
     assert!(policy.check_ip("192.168.1.2".parse().unwrap()).is_ok());
     assert!(policy.check_ip("127.0.0.1".parse().unwrap()).is_err());
+    // A mobile network without IPv4 reaches every IPv4 host through its NAT64 gateway, which is
+    // no way into a private network, whatever the source allows.
+    assert!(policy.check_ip("64:ff9b::808:808".parse().unwrap()).is_ok());
+    assert!(
+        policy
+            .check_ip("64:ff9b::c0a8:102".parse().unwrap())
+            .is_err()
+    );
 }
 #[test]
 fn hls_rewrites_segments_keys_and_maps_without_passing_remote_urls_to_the_player() {
