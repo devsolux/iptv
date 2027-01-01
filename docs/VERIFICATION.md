@@ -712,6 +712,27 @@ The two app builds are from before the last change to the interface, which only 
 
 Not executed: a click in the menu bar by hand, because this session may not control other programs; Windows and Linux; Android and a remote; a screen reader.
 
+## Dependency upgrade (January 1, 2027)
+
+`make bootstrap` resolved every pin from the live registries; then `make clean-all` and `make install` started from nothing. The version stays `1.0.0`. Node LTS, npm, Rust, AndroidX Activity, Media3, the Python tools, Cosign and the actions are current and did not move.
+
+| Area | Moved |
+| --- | --- |
+| npm | `@tanstack/react-virtual` 3.15.4 → 3.15.7; the override of `html-react-parser` 6.1.13 → 6.1.16. Without it `npm audit` still reports the `domutils` advisory |
+| Crates | `reqwest` 0.13.5 → 0.13.6, `tokio` 1.55.0 → 1.55.1, `flate2` 1.1.11 → 1.2.0, `serde_json` 1.0.157 → 1.0.158, `uuid` 1.30.0 → 1.30.1, `thiserror` 2.0.24 → 2.0.30; in the lockfile among others `tao` 0.38.1 and `wry` 0.58.3 |
+| Configuration | The schema in `biome.json` names the installed Biome 2.6.12 |
+
+Release notes, none of which needed a change in the code: reqwest no longer counts a pause between two reads of a body as a read timeout, which suits a paused stream; flate2 gets a new engine that has to be switched on and is not; tokio 1.55.1 and wry 0.58.3 are fixes. The notes of the other patch releases were not read.
+
+| Check | Result |
+| --- | --- |
+| `npm run typecheck`, `npm run lint`, `npm test`, `npm run build:web` | Passed; 34 unit tests |
+| Clippy `-D warnings`, `cargo test --workspace --locked` | Passed; 55 tests, 4 live checks ignored |
+| `make test-sql`, `make test-tools`, `make lint-python`, `make verify-release` | Passed; 12 SQLite and 62 tool tests |
+| `npm audit`, `uv audit --frozen`, `cargo audit` | No known vulnerabilities; 463 crates scanned |
+
+The browser suite, the Mac build and the Android build ran after the fixes of the next section, with the same versions.
+
 ## Defects found by this verification
 
 Running the real toolchain for the first time exposed defects that are now fixed and covered:

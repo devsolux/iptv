@@ -14,15 +14,15 @@ Android needs JDK 17 or 21 (Temurin 21 is known to work), the SDK platforms decl
 
 | Package | Source-delivery version |
 | --- | --- |
-| Ionic React | 9.1.1 |
+| Ionic React | 9.1.2 |
 | React / React DOM | 19.3.1 |
 | React Router | 8.5.5, used without Ionic's router adapter |
-| Vite / TypeScript | 8.4.5 / 7.1.2 |
+| Vite / TypeScript | 8.4.6 / 7.1.2 |
 | Tailwind CSS | 4.3.5 |
 | Tauri Rust / JavaScript API | 2.13.1 / 2.13.0 |
 | Tauri CLI | 2.13.1 |
 | React typings (`@types/react`, `@types/react-dom`) | 19.3.4 / 19.3.0 |
-| TanStack React Virtual / Zustand | 3.15.4 / 5.1.1 |
+| TanStack React Virtual / Zustand | 3.15.7 / 5.1.1 |
 | hls.js / dash.js / mpegts.js | 1.7.5 / 5.3.0 / 1.8.2 |
 | Android Media3 | 1.11.2 |
 | AndroidX Activity (player plugin back-press dispatcher) | 1.13.1 |

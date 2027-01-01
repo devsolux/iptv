@@ -33,7 +33,7 @@ anything else.
 - `overrides` in `package.json` only lifts a transitive package with a published advisory that no
   release of its parent fixes yet, as an exact version. `make bootstrap` does not move it: at each
   upgrade, delete the entry, reinstall and run `npm audit`, and restore it only if the advisory
-  returns. Currently `html-react-parser` 6.1.13, for the `domutils` 3 advisory that reaches
+  returns. Currently `html-react-parser` 6.1.16, for the `domutils` 3 advisory that reaches
   `@ionic/react` through `@stencil/react-output-target`; only Stencil's server rendering loads it.
 - `Cargo.toml`: every third-party crate is declared once in `[workspace.dependencies]` as
   `"=X.Y.Z"` (or `{ version = "=X.Y.Z", ... }`); members use `name.workspace = true`. Keep

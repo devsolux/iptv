@@ -34,7 +34,7 @@
   },
   "dependencies": {
     "@ionic/react": "9.1.2",
-    "@tanstack/react-virtual": "3.15.4",
+    "@tanstack/react-virtual": "3.15.7",
     "@tauri-apps/api": "2.13.0",
     "dashjs": "5.3.0",
     "hls.js": "1.7.5",
@@ -59,6 +59,6 @@
     "vite": "8.4.6"
   },
   "overrides": {
-    "html-react-parser": "6.1.13"
+    "html-react-parser": "6.1.16"
   }
 }
