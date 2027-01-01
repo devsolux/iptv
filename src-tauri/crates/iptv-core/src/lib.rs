@@ -13,6 +13,7 @@ pub mod xmltv;
 
 use db::Database;
 use error::{Error, Result};
+use flate2::bufread::GzDecoder;
 use limits::{LimitedRead, MAX_JSON_BYTES, MAX_M3U_BYTES, MAX_XML_BYTES};
 use models::{ChannelPage, ChannelQuery, Job, SourceInput};
 use network::NetworkPolicy;
@@ -20,7 +21,7 @@ use relay::Relay;
 use std::{
     collections::{BTreeMap, HashMap},
     fs::{File, OpenOptions},
-    io::{BufRead, BufReader, Cursor, Read},
+    io::{self, BufRead, BufReader, Cursor, Read},
     path::PathBuf,
     sync::{
         Arc, Mutex,
@@ -581,7 +582,7 @@ fn decoded(
     let magic = input.fill_buf().map_err(|_| Error::Network)?;
     let gzip = magic.starts_with(&[0x1f, 0x8b]);
     let reader: Box<dyn Read + Send> = if gzip {
-        Box::new(flate2::read::GzDecoder::new(input))
+        Box::new(Gunzip(Some(GzDecoder::new(input))))
     } else {
         Box::new(input)
     };
@@ -590,4 +591,55 @@ fn decoded(
         16 * 1024,
         LimitedRead::new(reader, limit, cancel),
     ))
+}
+/// Reads every member of a gzip file: `cat a.gz b.gz` and parallel compressors write several.
+/// Like gzip itself it ignores padding after the last one.
+struct Gunzip<R: BufRead>(Option<GzDecoder<R>>);
+impl<R: BufRead> Read for Gunzip<R> {
+    fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
+        if out.is_empty() {
+            return Ok(0);
+        }
+        while let Some(member) = &mut self.0 {
+            let count = member.read(out)?;
+            if count > 0 {
+                return Ok(count);
+            }
+            let another = member.get_mut().fill_buf()?.first() == Some(&0x1f);
+            self.0 = self
+                .0
+                .take()
+                .filter(|_| another)
+                .map(|member| GzDecoder::new(member.into_inner()));
+        }
+        Ok(0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+
+    fn gzip(text: &str) -> Vec<u8> {
+        let mut encoder = flate2::write::GzEncoder::new(vec![], flate2::Compression::default());
+        encoder.write_all(text.as_bytes()).unwrap();
+        encoder.finish().unwrap()
+    }
+    fn gunzip(data: &[u8]) -> io::Result<String> {
+        // A tiny buffer puts the border between two members on a refill.
+        let input = BufReader::with_capacity(7, data);
+        let mut text = String::new();
+        Gunzip(Some(GzDecoder::new(input))).read_to_string(&mut text)?;
+        Ok(text)
+    }
+
+    #[test]
+    fn gzip_files_of_several_members_are_read_to_the_end() {
+        let joined = [gzip("#EXTM3U\n"), gzip(""), gzip("#EXTINF:-1,One\n")].concat();
+        assert_eq!(gunzip(&joined).unwrap(), "#EXTM3U\n#EXTINF:-1,One\n");
+        let padded = [gzip("one"), vec![0; 64]].concat();
+        assert_eq!(gunzip(&padded).unwrap(), "one");
+        assert!(gunzip(&joined[..joined.len() - 9]).is_err());
+    }
 }
