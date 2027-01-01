@@ -1,5 +1,6 @@
 use iptv_core::{
     db::Database,
+    error::Error,
     limits::LimitedRead,
     m3u, manifest,
     models::{ChannelQuery, ParsedChannel, SourceInput, StreamSecret},
@@ -301,6 +302,32 @@ fn network_authority_does_not_include_other_hosts_or_metadata_endpoints() {
             .check_ip("64:ff9b::c0a8:102".parse().unwrap())
             .is_err()
     );
+}
+#[tokio::test]
+async fn every_source_can_be_queued_but_only_once() {
+    let profile = Profile::new();
+    let core = iptv_core::Core::open(profile.0.clone()).await.unwrap();
+    let ids: Vec<_> = (0..8)
+        .map(|n| {
+            let mut config = source();
+            config.name = format!("Source {n}");
+            core.database.save_source(&config, &core.vault).unwrap()
+        })
+        .collect();
+    // Nothing is awaited in between, so no import has started yet.
+    core.refresh_due();
+    for id in &ids {
+        assert!(core.source_busy(id), "every due source waits for its turn");
+        assert!(matches!(core.start_job(id.clone()), Err(Error::Busy)));
+    }
+    // Cancelling a waiting import does not have to wait for the ones before it.
+    let waiting = core.jobs().unwrap().pop().unwrap();
+    core.cancel(&waiting.id).unwrap();
+    assert_eq!(core.job(&waiting.id).unwrap().state, "cancelled");
+    assert!(!core.source_busy(&waiting.source_id));
+    core.start_job(waiting.source_id.clone()).unwrap();
+    assert!(core.source_busy(&waiting.source_id));
+    core.shutdown();
 }
 #[test]
 fn hls_rewrites_segments_keys_and_maps_without_passing_remote_urls_to_the_player() {

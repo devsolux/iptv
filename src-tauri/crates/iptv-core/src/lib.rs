@@ -221,14 +221,6 @@ impl Core {
             }) {
                 return Err(Error::Busy);
             }
-            if jobs
-                .values()
-                .filter(|j| matches!(j.job.state.as_str(), "queued" | "running"))
-                .count()
-                >= 4
-            {
-                return Err(Error::Busy);
-            }
             if jobs.len() >= 64 {
                 jobs.retain(|_, j| matches!(j.job.state.as_str(), "queued" | "running"));
             }
@@ -259,6 +251,9 @@ impl Core {
                 return;
             }
             let _permit = permit.expect("checked semaphore result");
+            if !core.begin(&job_id) {
+                return;
+            }
             let work = core.clone();
             let job = job_id.clone();
             let result = tokio::task::spawn_blocking(move || work.import(&source_id, &job, cancel))
@@ -292,10 +287,23 @@ impl Core {
     }
     pub fn cancel(&self, id: &str) -> Result<()> {
         db::valid_id(id)?;
-        let jobs = self.jobs.lock().map_err(|_| Error::Storage)?;
-        let job = jobs.get(id).ok_or(Error::NotFound)?;
+        let mut jobs = self.jobs.lock().map_err(|_| Error::Storage)?;
+        let job = jobs.get_mut(id).ok_or(Error::NotFound)?;
         job.cancel.store(true, Ordering::Relaxed);
+        // A waiting import has nothing to stop, and its turn can be many imports away.
+        if job.job.state == "queued" {
+            job.job.state = "cancelled".into();
+        }
         Ok(())
+    }
+    /// Starts a queued job, unless it was cancelled while it waited.
+    fn begin(&self, id: &str) -> bool {
+        self.jobs.lock().is_ok_and(|mut jobs| {
+            jobs.get_mut(id)
+                .filter(|job| job.job.state == "queued")
+                .map(|job| job.job.state = "running".into())
+                .is_some()
+        })
     }
     fn progress(&self, id: &str, phase: &str, processed: u64) {
         if let Ok(mut jobs) = self.jobs.lock()
