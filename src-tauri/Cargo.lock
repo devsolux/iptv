@@ -1651,6 +1651,7 @@ dependencies = [
  "tokio",
  "url",
  "uuid",
+ "webpki-root-certs",
  "zeroize",
 ]
 

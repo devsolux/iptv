@@ -26,3 +26,7 @@ chacha20poly1305.workspace = true
 getrandom.workspace = true
 zeroize.workspace = true
 flate2.workspace = true
+
+# See `trusted_roots` in src/network.rs.
+[target.'cfg(target_os = "android")'.dependencies]
+webpki-root-certs.workspace = true

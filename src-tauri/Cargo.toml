@@ -45,6 +45,7 @@ getrandom = "=0.4.4"
 zeroize = { version = "=1.9.2", features = ["derive"] }
 flate2 = "=1.2.0"
 sys-locale = "=0.3.2"
+webpki-root-certs = "=1.0.12"
 pulldown-cmark = { version = "=0.13.6", default-features = false }
 
 [build-dependencies]

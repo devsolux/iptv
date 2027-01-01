@@ -168,6 +168,8 @@ upgrade workflow and how to verify and record it. Every change keeps these rules
    in routes, logs, UI DTOs, error messages or `VITE_*` variables. UI errors go through `Error::public()`.
 4. **Network.** Every upstream request goes through `NetworkPolicy` / `MediaNetwork` (host allowlist,
    DNS pinning, loopback/link-local/metadata blocks, redirect re-checks). Do not add a bypassing client.
+   On Android every client needs `trusted_roots()`: without it the first HTTPS connection panics,
+   because Tauri does not set up rustls' platform verifier there.
 5. **SQL.** Parameterized queries only. Schema changes need a new migration and `user_version`;
    `Database::open` rejects unknown versions. `tests/sql/test_catalogue.py` extracts `CHANNEL_FILTER`
    and the `match_epg` statements from `db.rs` source, so keep them as single string literals.
@@ -273,6 +275,11 @@ upgrade workflow and how to verify and record it. Every change keeps these rules
   build, so only afterwards does the plugin compile alone: `cd src-tauri/gen/android && ./gradlew
   --offline :tauri-plugin-iptv-player:compileReleaseKotlin`. Device playback still needs
   `make build-android`.
+- HTTPS on Android differs from every other system, and `make check` does not see it. After a change
+  to the clients in `network.rs` or an upgrade of `reqwest` or `rustls`, build the core tests with
+  `cargo test -p iptv-core --target aarch64-linux-android --no-run` (the NDK's clang as linker), push
+  them to `/data/local/tmp` of an emulator and run them there with a writable `TMPDIR`, the
+  `live_core_imports` test with `--ignored` included.
 - Record what actually ran in `docs/VERIFICATION.md`. Never claim device, signing or playback results
   that were not executed, and never fabricate lockfiles.
 

@@ -175,7 +175,10 @@ impl NetworkPolicy {
         for _ in 0..=MAX_REDIRECTS {
             let addresses = self.resolve_blocking(&url)?;
             let host = url.host_str().ok_or(Error::Policy)?;
-            let client = reqwest::blocking::Client::builder()
+            let client = reqwest::blocking::Client::builder();
+            #[cfg(target_os = "android")]
+            let client = client.tls_certs_only(trusted_roots());
+            let client = client
                 .no_proxy()
                 .redirect(Policy::none())
                 .user_agent(DEFAULT_USER_AGENT)
@@ -203,6 +206,16 @@ impl NetworkPolicy {
         }
         Err(Error::Policy)
     }
+}
+
+/// Android checks certificates in Java. rustls panics on the first HTTPS connection unless the
+/// application ships and starts a component for that, so Android gets Mozilla's list instead. Old
+/// Fire OS devices, whose own list is no longer updated, can then open current sites as well.
+#[cfg(target_os = "android")]
+fn trusted_roots() -> impl Iterator<Item = reqwest::Certificate> {
+    webpki_root_certs::TLS_SERVER_ROOT_CERTS
+        .iter()
+        .filter_map(|root| reqwest::Certificate::from_der(root).ok())
 }
 
 fn check_ip(address: IpAddr, allow_lan: bool) -> Result<()> {
@@ -333,7 +346,10 @@ impl MediaNetwork {
         // Resolved without the cache lock: one slow lookup must not stall segments of other hosts.
         let addresses = self.policy.resolve(url).await?;
         // HTTP/1.1 only: stream hosts are routinely fragile over negotiated HTTP/2.
-        let client = reqwest::Client::builder()
+        let client = reqwest::Client::builder();
+        #[cfg(target_os = "android")]
+        let client = client.tls_certs_only(trusted_roots());
+        let client = client
             .no_proxy()
             .redirect(Policy::none())
             .user_agent(DEFAULT_USER_AGENT)
