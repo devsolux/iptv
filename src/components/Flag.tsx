@@ -8,10 +8,12 @@ export function Flag({ code }: { code: string }) {
         {code.slice(0, 2) || 'TV'}
       </span>
     );
+  const file = code.toLowerCase();
   return (
     <img
       className="flag"
-      src={`/flags/${code.toLowerCase()}.svg`}
+      // iptv-org calls the United Kingdom UK; its flag is filed under the ISO code.
+      src={`/flags/${file === 'uk' ? 'gb' : file}.svg`}
       alt=""
       loading="lazy"
       decoding="async"

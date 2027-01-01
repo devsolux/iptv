@@ -284,3 +284,32 @@ test('the sources page keeps the focus while it saves and forgets a failure that
   await expect(page.getByLabel('Source name')).toHaveValue('');
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
+test('the United Kingdom has its flag under both of its codes', async ({ page }) => {
+  // iptv-org lists name the country UK, other playlists GB.
+  await page.addInitScript(() => {
+    const invoke = async (command: string, args: Record<string, unknown>) => {
+      if (command.startsWith('plugin:')) return null;
+      const preview = '/src/lib/preview.ts';
+      const result = await (await import(preview)).previewCommand(command, args);
+      if (command !== 'query_channels') return result;
+      const country = (index: number) => (index % 2 ? 'UK' : 'GB');
+      return {
+        ...result,
+        items: result.items.map((item: object, index: number) => ({
+          ...item,
+          country: country(index),
+        })),
+      };
+    };
+    Object.assign(window, {
+      isTauri: true,
+      __TAURI_INTERNALS__: { invoke, transformCallback: () => 0 },
+      __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener: () => undefined },
+    });
+  });
+  await page.goto('/');
+  const flag = page.locator('.channel-card .flag');
+  await expect(flag.nth(1)).toHaveAttribute('src', '/flags/gb.svg');
+  expect(await flag.nth(1).evaluate((image: HTMLImageElement) => image.decode())).toBeUndefined();
+  await expect(page.locator('.channel-card .country-fallback')).toHaveCount(0);
+});
