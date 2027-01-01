@@ -5,9 +5,10 @@ set -eu
 
 file=$(realpath "$1")
 shift
+# Fedora deletes old images from quay.io within days, so a pinned one comes from the official images.
 [ $# -gt 0 ] || set -- \
   public.ecr.aws/docker/library/debian:13@sha256:db311a288aef4e4e0a3c2c1de9a948150774c7a16ac449fc117c899faff8902c \
-  quay.io/fedora/fedora:45@sha256:eb6cfbd441875644bd3f8df8e43347a667753268b42e856441b271c4c2748e43 \
+  public.ecr.aws/docker/library/fedora:45@sha256:a7d72ba2745b100a3351087472e5ee7b2450af7cf331e7673007e3817612839c \
   quay.io/almalinuxorg/almalinux:10@sha256:498b0b31dab82c3be22ac50efb8bf865adce85576495da20de8cedc48b29eec6
 for tool in docker Xvfb openbox wmctrl; do
   command -v "$tool" >/dev/null || { echo "error: $tool is required"; exit 1; }
