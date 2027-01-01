@@ -1,0 +1,6 @@
+# Every system checks out the same bytes. Git for Windows would otherwise write CRLF, which the
+# scripts do not expect in the lockfiles and which would give Windows other files than the rest.
+* text=auto eol=lf
+*.icns binary
+*.ico binary
+*.png binary

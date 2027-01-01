@@ -216,6 +216,19 @@ class ProjectTools(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('missing', result.stderr)
 
+    def test_windows_checks_out_the_same_bytes(self):
+        # The workflow on Windows stopped because Git had written CRLF into the lockfile.
+        clone = self.root / 'windows'
+        git = [shutil.which('git') or 'git', '-C', str(clone)]
+        clone.mkdir()
+        subprocess.run([*git, 'init', '--quiet'], check=True)
+        shutil.copy(ROOT / '.gitattributes', clone)
+        (clone / 'Cargo.lock').write_bytes(b'name = "iptv"\nversion = "1.0.0"\n')
+        subprocess.run([*git, 'add', '.'], check=True)
+        (clone / 'Cargo.lock').unlink()
+        subprocess.run([*git, '-c', 'core.autocrlf=true', 'checkout', '--', '.'], check=True)
+        self.assertNotIn(b'\r', (clone / 'Cargo.lock').read_bytes())
+
     def test_lock_metadata_comparison_ignores_key_order(self):
         package_path = self.root / 'package.json'
         package = json.loads(package_path.read_text())
