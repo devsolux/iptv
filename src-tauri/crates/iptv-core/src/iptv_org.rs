@@ -805,7 +805,7 @@ pub fn select(
                             _ => 0,
                         };
                         (
-                            tier + logo.width.saturating_mul(logo.height),
+                            tier.saturating_add(logo.width.saturating_mul(logo.height)),
                             Reverse(logo.url.as_str()),
                         )
                     })
